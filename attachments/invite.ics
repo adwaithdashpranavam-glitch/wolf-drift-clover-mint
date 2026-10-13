@@ -1,0 +1,88 @@
+BEGIN:VCALENDAR
+METHOD:REQUEST
+PRODID:Microsoft Exchange Server 2010
+VERSION:2.0
+BEGIN:VTIMEZONE
+TZID:Arabian Standard Time
+BEGIN:STANDARD
+DTSTART:16010101T000000
+TZOFFSETFROM:+0400
+TZOFFSETTO:+0400
+END:STANDARD
+BEGIN:DAYLIGHT
+DTSTART:16010101T000000
+TZOFFSETFROM:+0400
+TZOFFSETTO:+0400
+END:DAYLIGHT
+END:VTIMEZONE
+BEGIN:VEVENT
+ORGANIZER;CN=Yogesh Chaudhari:mailto:yogesh@zealconnect.com
+ATTENDEE;ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSVP=TRUE;CN=Adwaith:ma
+ ilto:info@eshaareuae.com
+DESCRIPTION;LANGUAGE=en-US:Booking title: Exploratory Call with Zeal Connec
+ t Team\n\nAn introductory call to briefly understand each other's business
+ es\,\nexchange insights\, and explore potential synergies between our team
+ s.\n\nLocation: This is a Microsoft Teams web conference\n\nReschedule or 
+ cancel: https://tidycal.com/zealconnectpune/exploratory-call-with-zeal-con
+ nect-team/reschedule/7vjenyr\n\n\nCreated by TidyCal.com\nMicrosoft Teams 
+ meeting\nJoin: https://teams.microsoft.com/meet/474287469429149?p=qekDPjuR
+ 0rLRELAC9E\nMeeting ID: 474 287 469 429 149\nPasscode: c8dr2n8w\nHelp: htt
+ ps://aka.ms/JoinTeamsMeeting?omkt=en-US\nSystem reference: https://teams.m
+ icrosoft.com/l/meetup-join/19%3ameeting_MjFiOGQ4MzQtNGM1Yi00YzMzLThmNTQtYj
+ MwODZlODU5NDE1%40thread.v2/0?context=%7b%22Tid%22%3a%221bcf7aaa-c889-467e-
+ 8d77-dce39a0fdb28%22%2c%22Oid%22%3a%22c0faaf66-679c-4412-a206-f5d6bd5e7ffa
+ %22%7d\n________________________________\n\n______________________________
+ __\nFor organisers\nMeeting options: https://teams.microsoft.com/meetingOp
+ tions/?organizerId=c0faaf66-679c-4412-a206-f5d6bd5e7ffa&tenantId=1bcf7aaa-
+ c889-467e-8d77-dce39a0fdb28&threadId=19_meeting_MjFiOGQ4MzQtNGM1Yi00YzMzLT
+ hmNTQtYjMwODZlODU5NDE1@thread.v2&messageId=0&language=en-US\n
+UID:040000008200E00074C5B7101A82E008000000009548FD92024CDD01000000000000000
+ 010000000C8BBEE9EBEC8864B94B389CA861FB66F
+SUMMARY;LANGUAGE=en-US:Exploratory Call with Zeal Connect Team - Adwaith an
+ d Zealtech
+DTSTART;TZID=Arabian Standard Time:20260930T134500
+DTEND;TZID=Arabian Standard Time:20260930T140000
+CLASS:PUBLIC
+PRIORITY:5
+DTSTAMP:20260930T094231Z
+TRANSP:OPAQUE
+STATUS:CONFIRMED
+SEQUENCE:2
+LOCATION;LANGUAGE=en-US:This is a Microsoft Teams web conference
+X-MICROSOFT-CDO-APPT-SEQUENCE:2
+X-MICROSOFT-CDO-OWNERAPPTID:2125054773
+X-MICROSOFT-CDO-BUSYSTATUS:TENTATIVE
+X-MICROSOFT-CDO-INTENDEDSTATUS:BUSY
+X-MICROSOFT-CDO-ALLDAYEVENT:FALSE
+X-MICROSOFT-CDO-IMPORTANCE:1
+X-MICROSOFT-CDO-INSTTYPE:0
+X-MICROSOFT-ONLINEMEETINGINFORMATION:{"OnlineMeetingChannelId":null\,"Onlin
+ eMeetingProvider":3}
+X-MICROSOFT-SKYPETEAMSMEETINGURL:https://teams.microsoft.com/l/meetup-join/
+ 19%3ameeting_MjFiOGQ4MzQtNGM1Yi00YzMzLThmNTQtYjMwODZlODU5NDE1%40thread.v2/
+ 0?context=%7b%22Tid%22%3a%221bcf7aaa-c889-467e-8d77-dce39a0fdb28%22%2c%22O
+ id%22%3a%22c0faaf66-679c-4412-a206-f5d6bd5e7ffa%22%7d
+X-MICROSOFT-SCHEDULINGSERVICEUPDATEURL:https://api.scheduler.teams.microsof
+ t.com/teams/1bcf7aaa-c889-467e-8d77-dce39a0fdb28/c0faaf66-679c-4412-a206-f
+ 5d6bd5e7ffa/19_meeting_MjFiOGQ4MzQtNGM1Yi00YzMzLThmNTQtYjMwODZlODU5NDE1@th
+ read.v2/0
+X-MICROSOFT-SKYPETEAMSPROPERTIES:{"cid":"19:meeting_MjFiOGQ4MzQtNGM1Yi00YzM
+ zLThmNTQtYjMwODZlODU5NDE1@thread.v2"\,"rid":0\,"mid":0\,"uid":null\,"priva
+ te":true\,"type":0}
+X-MICROSOFT-DONOTFORWARDMEETING:FALSE
+X-MICROSOFT-DISALLOW-COUNTER:FALSE
+X-MICROSOFT-REQUESTEDATTENDANCEMODE:DEFAULT
+X-MICROSOFT-ISRESPONSEREQUESTED:TRUE
+X-MICROSOFT-LOCATIONDISPLAYNAME:This is a Microsoft Teams web conference
+X-MICROSOFT-LOCATIONSOURCE:None
+X-MICROSOFT-LOCATIONS:[{"DisplayName":"This is a Microsoft Teams web confer
+ ence"\,"LocationAnnotation":""\,"LocationUri":""\,"LocationStreet":""\,"Lo
+ cationCity":""\,"LocationState":""\,"LocationCountry":""\,"LocationPostalC
+ ode":""\,"LocationFullAddress":""}]
+BEGIN:VALARM
+DESCRIPTION:REMINDER
+TRIGGER;RELATED=START:-PT15M
+ACTION:DISPLAY
+END:VALARM
+END:VEVENT
+END:VCALENDAR
