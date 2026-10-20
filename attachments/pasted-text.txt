@@ -1,0 +1,1175 @@
+import { useState, useEffect, useRef } from "react";
+
+const NAVY = "#0B1628";
+const GOLD = "#C9A84C";
+const GOLD_DIM = "#8a6f2e";
+const SURFACE = "#111e35";
+const SURFACE2 = "#162540";
+const BORDER = "#1e3050";
+const TEXT = "#e8edf5";
+const TEXT_MID = "#8fa3bf";
+const TEXT_DIM = "#4a6080";
+const GREEN = "#1a7a4a";
+const GREEN_BG = "#0d2e1c";
+const RED = "#a33030";
+const RED_BG = "#2e0d0d";
+const AMBER = "#8a6f2e";
+const AMBER_BG = "#2e2010";
+
+const FLAG_LABELS = {
+  missing_document: "Document missing",
+  expired_document: "Document expired",
+  low_quality_upload: "Poor image quality",
+  wrong_file_type: "Wrong file type",
+  name_mismatch: "Name mismatch with application",
+  passport_expiry_under_6m: "Passport expires in < 6 months",
+  emirates_id_expired: "Emirates ID expired",
+  residence_visa_expired: "Residence visa expired",
+  bank_statement_too_old: "Bank statement older than 3 months",
+  photo_background_issue: "Photo background not plain white",
+  noc_missing_stamp: "NOC missing company stamp",
+  noc_missing_signature: "NOC missing authorized signature",
+  incomplete_document: "Document appears incomplete",
+};
+
+const PORTALS = ["UAE ICA / ICP", "GDRFA Dubai", "VFS Global", "BLS International", "Embassy Portal", "TLScontact"];
+
+const VISA_TYPES = ["Tourist Visa", "Visit Visa", "Employment Visa", "Student Visa", "Investor Visa", "Golden Visa", "Transit Visa", "Family Visa"];
+
+const DOC_TYPES = ["passport", "emirates_id", "residence_visa", "bank_statement", "noc", "photo", "salary_certificate", "flight_itinerary", "hotel_booking", "travel_insurance"];
+
+const DOC_LABELS = {
+  passport: "Passport",
+  emirates_id: "Emirates ID",
+  residence_visa: "Residence Visa",
+  bank_statement: "Bank Statement",
+  noc: "NOC Letter",
+  photo: "Passport Photo",
+  salary_certificate: "Salary Certificate",
+  flight_itinerary: "Flight Itinerary",
+  hotel_booking: "Hotel Booking",
+  travel_insurance: "Travel Insurance",
+};
+
+const SAMPLE_DATA = {
+  leads: [
+    { id: "L001", name: "Mohammed Al Rashidi", phone: "+971501234567", email: "m.rashidi@email.com", source: "WhatsApp", status: "new", visaType: "Tourist Visa", targetCountry: "UK", createdAt: "2026-06-14" },
+    { id: "L002", name: "Priya Sharma", phone: "+971558887766", email: "priya.sharma@gmail.com", source: "Instagram", status: "contacted", visaType: "Student Visa", targetCountry: "Canada", createdAt: "2026-06-13" },
+    { id: "L003", name: "David Chen", phone: "+971521112233", email: "dchen@corp.com", source: "Referral", status: "qualified", visaType: "Employment Visa", targetCountry: "Germany", createdAt: "2026-06-12" },
+    { id: "L004", name: "Fatima Al Blooshi", phone: "+971554443322", email: "fatima.b@hotmail.com", source: "Google", status: "proposal", visaType: "Golden Visa", targetCountry: "UAE", createdAt: "2026-06-11" },
+  ],
+  clients: [
+    { id: "C001", name: "Mohammed Al Rashidi", nationality: "Emirati", passportNo: "A12345678", emiratesId: "784-1990-1234567-1", status: "active", apps: 1 },
+    { id: "C002", name: "Priya Sharma", nationality: "Indian", passportNo: "N8876543", emiratesId: "784-1995-7654321-2", status: "active", apps: 2 },
+    { id: "C003", name: "David Chen", nationality: "Chinese", passportNo: "E11223344", emiratesId: "784-1988-1122334-3", status: "active", apps: 1 },
+  ],
+  applications: [
+    { id: "APP001", clientName: "Mohammed Al Rashidi", clientId: "C001", visaType: "Tourist Visa", portal: "VFS Global", targetCountry: "UK", status: "doc_review", assignedTo: "Sara Ahmed", appointmentDate: "2026-06-20", refNo: "VFS-UK-2026-001" },
+    { id: "APP002", clientName: "Priya Sharma", clientId: "C002", visaType: "Student Visa", portal: "BLS International", targetCountry: "Canada", status: "submitted", assignedTo: "Omar Khalid", appointmentDate: "2026-06-18", refNo: "BLS-CA-2026-045" },
+    { id: "APP003", clientName: "David Chen", clientId: "C003", visaType: "Employment Visa", portal: "Embassy Portal", targetCountry: "Germany", status: "captcha_pending", assignedTo: "Sara Ahmed", appointmentDate: null, refNo: null },
+    { id: "APP004", clientName: "Fatima Al Blooshi", clientId: "C004", visaType: "Golden Visa", portal: "UAE ICA / ICP", targetCountry: "UAE", status: "approved", assignedTo: "Omar Khalid", appointmentDate: "2026-06-10", refNo: "ICA-GV-2026-112" },
+  ],
+  documents: [
+    { id: "D001", appId: "APP001", clientName: "Mohammed Al Rashidi", type: "passport", fileName: "passport_scan.pdf", status: "approved", flags: [], uploadedAt: "2026-06-13", confidence: 0.97 },
+    { id: "D002", appId: "APP001", clientName: "Mohammed Al Rashidi", type: "bank_statement", fileName: "bank_stmt_jan.pdf", status: "flagged", flags: ["bank_statement_too_old"], uploadedAt: "2026-06-13", confidence: 0.91 },
+    { id: "D003", appId: "APP001", clientName: "Mohammed Al Rashidi", type: "photo", fileName: "photo.jpg", status: "flagged", flags: ["photo_background_issue", "low_quality_upload"], uploadedAt: "2026-06-13", confidence: 0.78 },
+    { id: "D004", appId: "APP002", clientName: "Priya Sharma", type: "passport", fileName: "priya_passport.pdf", status: "approved", flags: [], uploadedAt: "2026-06-12", confidence: 0.99 },
+    { id: "D005", appId: "APP002", clientName: "Priya Sharma", type: "noc", fileName: "noc_letter.pdf", status: "flagged", flags: ["noc_missing_stamp"], uploadedAt: "2026-06-12", confidence: 0.82 },
+    { id: "D006", appId: "APP003", clientName: "David Chen", type: "emirates_id", fileName: "eid_scan.jpg", status: "flagged", flags: ["emirates_id_expired", "low_quality_upload"], uploadedAt: "2026-06-11", confidence: 0.71 },
+  ],
+  captchaCheckpoints: [
+    { id: "CP001", appId: "APP003", clientName: "David Chen", portal: "Embassy Portal", status: "pending", captchaType: "image_grid", sessionUrl: "https://german-embassy-portal.de/visa/apply", createdAt: "2026-06-16 09:41" },
+  ],
+  tasks: [
+    { id: "T001", appId: "APP001", clientName: "Mohammed Al Rashidi", type: "Request re-upload", status: "open", dueDate: "2026-06-17", assignedTo: "Sara Ahmed", note: "Bank statement too old, photo background issue" },
+    { id: "T002", appId: "APP002", clientName: "Priya Sharma", type: "Chase NOC stamp", status: "in_progress", dueDate: "2026-06-17", assignedTo: "Omar Khalid", note: "Client to get stamp from employer" },
+    { id: "T003", appId: "APP004", clientName: "Fatima Al Blooshi", type: "Send approval letter", status: "done", dueDate: "2026-06-15", assignedTo: "Omar Khalid", note: "Golden Visa approved — send congratulations" },
+  ],
+  payments: [
+    { id: "PAY001", clientName: "Mohammed Al Rashidi", appId: "APP001", amount: 1500, currency: "AED", status: "paid", method: "Bank Transfer", paidAt: "2026-06-13" },
+    { id: "PAY002", clientName: "Priya Sharma", appId: "APP002", amount: 2200, currency: "AED", status: "partial", method: "Card", paidAt: "2026-06-12" },
+    { id: "PAY003", clientName: "David Chen", appId: "APP003", amount: 1800, currency: "AED", status: "pending", method: null, paidAt: null },
+    { id: "PAY004", clientName: "Fatima Al Blooshi", appId: "APP004", amount: 5000, currency: "AED", status: "paid", method: "Bank Transfer", paidAt: "2026-06-10" },
+  ],
+};
+
+const STATUS_CONFIG = {
+  new: { label: "New", color: TEXT_MID, bg: SURFACE2 },
+  contacted: { label: "Contacted", color: "#4a9eff", bg: "#0d2040" },
+  qualified: { label: "Qualified", color: GOLD, bg: AMBER_BG },
+  proposal: { label: "Proposal", color: "#9f7aea", bg: "#1e1040" },
+  intake: { label: "Intake", color: TEXT_MID, bg: SURFACE2 },
+  doc_review: { label: "Doc Review", color: "#4a9eff", bg: "#0d2040" },
+  submitted: { label: "Submitted", color: GOLD, bg: AMBER_BG },
+  captcha_pending: { label: "CAPTCHA Needed", color: "#ff6b35", bg: "#2e1408" },
+  approved: { label: "Approved", color: "#34d399", bg: GREEN_BG },
+  rejected: { label: "Rejected", color: "#f87171", bg: RED_BG },
+  active: { label: "Active", color: "#34d399", bg: GREEN_BG },
+  paid: { label: "Paid", color: "#34d399", bg: GREEN_BG },
+  partial: { label: "Partial", color: GOLD, bg: AMBER_BG },
+  pending: { label: "Pending", color: TEXT_MID, bg: SURFACE2 },
+  approved_doc: { label: "Approved", color: "#34d399", bg: GREEN_BG },
+  flagged: { label: "Flagged", color: "#f87171", bg: RED_BG },
+  open: { label: "Open", color: "#4a9eff", bg: "#0d2040" },
+  in_progress: { label: "In Progress", color: GOLD, bg: AMBER_BG },
+  done: { label: "Done", color: "#34d399", bg: GREEN_BG },
+};
+
+function Badge({ status, custom }) {
+  const cfg = custom || STATUS_CONFIG[status] || STATUS_CONFIG.pending;
+  return (
+    <span style={{ fontSize: 11, fontWeight: 500, padding: "3px 8px", borderRadius: 20, background: cfg.bg, color: cfg.color, whiteSpace: "nowrap" }}>
+      {cfg.label || status}
+    </span>
+  );
+}
+
+function Sidebar({ active, setActive }) {
+  const items = [
+    { id: "dashboard", icon: "ti-layout-dashboard", label: "Dashboard" },
+    { id: "leads", icon: "ti-users", label: "Lead CRM" },
+    { id: "clients", icon: "ti-user-check", label: "Clients" },
+    { id: "applications", icon: "ti-file-certificate", label: "Visa Cases" },
+    { id: "documents", icon: "ti-files", label: "Document Checker" },
+    { id: "captcha", icon: "ti-lock-open", label: "CAPTCHA Queue" },
+    { id: "tasks", icon: "ti-checklist", label: "Task Board" },
+    { id: "payments", icon: "ti-credit-card", label: "Payments" },
+    { id: "eligibility", icon: "ti-clipboard-check", label: "Eligibility" },
+    { id: "notifications", icon: "ti-bell", label: "Notifications" },
+  ];
+  return (
+    <div style={{ width: 220, minHeight: "100%", background: NAVY, borderRight: `1px solid ${BORDER}`, display: "flex", flexDirection: "column", flexShrink: 0 }}>
+      <div style={{ padding: "20px 20px 16px" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <div style={{ width: 32, height: 32, borderRadius: 8, background: GOLD, display: "flex", alignItems: "center", justifyContent: "center" }}>
+            <i className="ti ti-plane" style={{ fontSize: 16, color: NAVY }} aria-hidden="true" />
+          </div>
+          <div>
+            <div style={{ color: TEXT, fontWeight: 500, fontSize: 14, lineHeight: 1.2 }}>ESHAARE</div>
+            <div style={{ color: GOLD, fontSize: 10, letterSpacing: "0.08em" }}>VISA OPERATIONS</div>
+          </div>
+        </div>
+      </div>
+      <nav style={{ flex: 1, padding: "4px 12px" }}>
+        {items.map(item => (
+          <button
+            key={item.id}
+            onClick={() => setActive(item.id)}
+            style={{
+              display: "flex", alignItems: "center", gap: 10, width: "100%", padding: "9px 10px",
+              borderRadius: 8, border: "none", cursor: "pointer", marginBottom: 2,
+              background: active === item.id ? SURFACE2 : "transparent",
+              color: active === item.id ? GOLD : TEXT_MID,
+              fontSize: 13, fontWeight: active === item.id ? 500 : 400,
+              borderLeft: active === item.id ? `2px solid ${GOLD}` : "2px solid transparent",
+              transition: "all 0.15s",
+            }}
+          >
+            <i className={`ti ${item.icon}`} style={{ fontSize: 16 }} aria-hidden="true" />
+            {item.label}
+            {item.id === "captcha" && SAMPLE_DATA.captchaCheckpoints.filter(c => c.status === "pending").length > 0 && (
+              <span style={{ marginLeft: "auto", background: "#ff6b35", color: "#fff", borderRadius: 10, fontSize: 10, padding: "1px 6px", fontWeight: 600 }}>
+                {SAMPLE_DATA.captchaCheckpoints.filter(c => c.status === "pending").length}
+              </span>
+            )}
+          </button>
+        ))}
+      </nav>
+      <div style={{ padding: "12px 20px", borderTop: `1px solid ${BORDER}` }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <div style={{ width: 30, height: 30, borderRadius: "50%", background: GOLD, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, fontWeight: 600, color: NAVY }}>SA</div>
+          <div>
+            <div style={{ color: TEXT, fontSize: 12, fontWeight: 500 }}>Sara Ahmed</div>
+            <div style={{ color: TEXT_DIM, fontSize: 11 }}>Senior Agent</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function KPICard({ icon, label, value, sub, color }) {
+  return (
+    <div style={{ background: SURFACE, border: `1px solid ${BORDER}`, borderRadius: 12, padding: "16px 20px" }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
+        <span style={{ color: TEXT_DIM, fontSize: 12 }}>{label}</span>
+        <div style={{ width: 32, height: 32, borderRadius: 8, background: color + "22", display: "flex", alignItems: "center", justifyContent: "center" }}>
+          <i className={`ti ${icon}`} style={{ fontSize: 16, color }} aria-hidden="true" />
+        </div>
+      </div>
+      <div style={{ color: TEXT, fontSize: 26, fontWeight: 500 }}>{value}</div>
+      {sub && <div style={{ color: TEXT_DIM, fontSize: 11, marginTop: 4 }}>{sub}</div>}
+    </div>
+  );
+}
+
+function Dashboard() {
+  const flaggedDocs = SAMPLE_DATA.documents.filter(d => d.status === "flagged").length;
+  const pendingCaptcha = SAMPLE_DATA.captchaCheckpoints.filter(c => c.status === "pending").length;
+  const openTasks = SAMPLE_DATA.tasks.filter(t => t.status !== "done").length;
+  const totalRevenue = SAMPLE_DATA.payments.filter(p => p.status === "paid").reduce((s, p) => s + p.amount, 0);
+
+  return (
+    <div>
+      <div style={{ marginBottom: 24 }}>
+        <h1 style={{ color: TEXT, fontSize: 20, fontWeight: 500, margin: 0 }}>Operations Dashboard</h1>
+        <p style={{ color: TEXT_DIM, fontSize: 13, margin: "4px 0 0" }}>Tuesday, 16 June 2026 — Dubai, UAE</p>
+      </div>
+
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 12, marginBottom: 24 }}>
+        <KPICard icon="ti-users" label="Active Leads" value={SAMPLE_DATA.leads.length} sub="4 this week" color="#4a9eff" />
+        <KPICard icon="ti-file-certificate" label="Live Applications" value={SAMPLE_DATA.applications.filter(a => !["approved","rejected"].includes(a.status)).length} sub="3 in progress" color={GOLD} />
+        <KPICard icon="ti-alert-triangle" label="Flagged Documents" value={flaggedDocs} sub="Needs attention" color="#f87171" />
+        <KPICard icon="ti-currency-dollar" label="Revenue (AED)" value={totalRevenue.toLocaleString()} sub="This month (paid)" color="#34d399" />
+      </div>
+
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 16 }}>
+        {pendingCaptcha > 0 && (
+          <div style={{ background: "#2e1408", border: "1px solid #ff6b35", borderRadius: 12, padding: "14px 18px", display: "flex", alignItems: "center", gap: 14 }}>
+            <div style={{ width: 36, height: 36, borderRadius: 8, background: "#ff6b3522", display: "flex", alignItems: "center", justifyContent: "center" }}>
+              <i className="ti ti-lock-open" style={{ fontSize: 18, color: "#ff6b35" }} aria-hidden="true" />
+            </div>
+            <div>
+              <div style={{ color: "#ff6b35", fontWeight: 500, fontSize: 14 }}>{pendingCaptcha} CAPTCHA Awaiting Manual Solution</div>
+              <div style={{ color: "#cc5525", fontSize: 12 }}>APP003 — German Embassy Portal — image grid</div>
+            </div>
+          </div>
+        )}
+        {openTasks > 0 && (
+          <div style={{ background: AMBER_BG, border: `1px solid ${GOLD}44`, borderRadius: 12, padding: "14px 18px", display: "flex", alignItems: "center", gap: 14 }}>
+            <div style={{ width: 36, height: 36, borderRadius: 8, background: GOLD + "22", display: "flex", alignItems: "center", justifyContent: "center" }}>
+              <i className="ti ti-checklist" style={{ fontSize: 18, color: GOLD }} aria-hidden="true" />
+            </div>
+            <div>
+              <div style={{ color: GOLD, fontWeight: 500, fontSize: 14 }}>{openTasks} Open Tasks</div>
+              <div style={{ color: GOLD_DIM, fontSize: 12 }}>Assigned to Sara Ahmed & Omar Khalid</div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div style={{ background: SURFACE, border: `1px solid ${BORDER}`, borderRadius: 12, overflow: "hidden" }}>
+        <div style={{ padding: "14px 20px", borderBottom: `1px solid ${BORDER}`, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+          <span style={{ color: TEXT, fontWeight: 500, fontSize: 14 }}>Recent Applications</span>
+        </div>
+        <table style={{ width: "100%", borderCollapse: "collapse" }}>
+          <thead>
+            <tr style={{ background: SURFACE2 }}>
+              {["Client", "Visa Type", "Portal", "Status", "Assigned To"].map(h => (
+                <th key={h} style={{ padding: "10px 16px", textAlign: "left", color: TEXT_DIM, fontSize: 11, fontWeight: 500, letterSpacing: "0.05em" }}>{h.toUpperCase()}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {SAMPLE_DATA.applications.map((app, i) => (
+              <tr key={app.id} style={{ borderTop: `1px solid ${BORDER}`, background: i % 2 === 0 ? "transparent" : SURFACE2 + "44" }}>
+                <td style={{ padding: "12px 16px", color: TEXT, fontSize: 13 }}>{app.clientName}</td>
+                <td style={{ padding: "12px 16px", color: TEXT_MID, fontSize: 13 }}>{app.visaType}</td>
+                <td style={{ padding: "12px 16px", color: TEXT_MID, fontSize: 13 }}>{app.portal}</td>
+                <td style={{ padding: "12px 16px" }}><Badge status={app.status} /></td>
+                <td style={{ padding: "12px 16px", color: TEXT_MID, fontSize: 13 }}>{app.assignedTo}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function LeadCRM() {
+  const [leads, setLeads] = useState(SAMPLE_DATA.leads);
+  const [showForm, setShowForm] = useState(false);
+  const [form, setForm] = useState({ name: "", phone: "", email: "", source: "WhatsApp", visaType: "Tourist Visa", targetCountry: "", status: "new" });
+
+  const addLead = () => {
+    if (!form.name || !form.phone) return;
+    setLeads(l => [...l, { ...form, id: "L00" + (l.length + 1), createdAt: new Date().toISOString().slice(0, 10) }]);
+    setForm({ name: "", phone: "", email: "", source: "WhatsApp", visaType: "Tourist Visa", targetCountry: "", status: "new" });
+    setShowForm(false);
+  };
+
+  const statuses = ["new", "contacted", "qualified", "proposal"];
+
+  return (
+    <div>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 20 }}>
+        <div>
+          <h1 style={{ color: TEXT, fontSize: 20, fontWeight: 500, margin: 0 }}>Lead CRM</h1>
+          <p style={{ color: TEXT_DIM, fontSize: 13, margin: "4px 0 0" }}>{leads.length} leads in pipeline</p>
+        </div>
+        <button onClick={() => setShowForm(!showForm)} style={{ display: "flex", alignItems: "center", gap: 8, background: GOLD, color: NAVY, border: "none", borderRadius: 8, padding: "9px 16px", fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
+          <i className="ti ti-plus" style={{ fontSize: 14 }} aria-hidden="true" /> Add Lead
+        </button>
+      </div>
+
+      {showForm && (
+        <div style={{ background: SURFACE, border: `1px solid ${GOLD}44`, borderRadius: 12, padding: 20, marginBottom: 20 }}>
+          <div style={{ color: GOLD, fontWeight: 500, fontSize: 14, marginBottom: 16 }}>New Lead</div>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 12, marginBottom: 12 }}>
+            {[["name", "Full Name"], ["phone", "Phone"], ["email", "Email"], ["targetCountry", "Target Country"]].map(([k, label]) => (
+              <div key={k}>
+                <div style={{ color: TEXT_DIM, fontSize: 11, marginBottom: 4 }}>{label}</div>
+                <input value={form[k]} onChange={e => setForm(f => ({ ...f, [k]: e.target.value }))}
+                  style={{ width: "100%", background: SURFACE2, border: `1px solid ${BORDER}`, borderRadius: 8, padding: "8px 10px", color: TEXT, fontSize: 13, boxSizing: "border-box" }} />
+              </div>
+            ))}
+            <div>
+              <div style={{ color: TEXT_DIM, fontSize: 11, marginBottom: 4 }}>Source</div>
+              <select value={form.source} onChange={e => setForm(f => ({ ...f, source: e.target.value }))}
+                style={{ width: "100%", background: SURFACE2, border: `1px solid ${BORDER}`, borderRadius: 8, padding: "8px 10px", color: TEXT, fontSize: 13 }}>
+                {["WhatsApp", "Instagram", "Google", "Referral", "Walk-in"].map(s => <option key={s}>{s}</option>)}
+              </select>
+            </div>
+            <div>
+              <div style={{ color: TEXT_DIM, fontSize: 11, marginBottom: 4 }}>Visa Type</div>
+              <select value={form.visaType} onChange={e => setForm(f => ({ ...f, visaType: e.target.value }))}
+                style={{ width: "100%", background: SURFACE2, border: `1px solid ${BORDER}`, borderRadius: 8, padding: "8px 10px", color: TEXT, fontSize: 13 }}>
+                {VISA_TYPES.map(v => <option key={v}>{v}</option>)}
+              </select>
+            </div>
+          </div>
+          <div style={{ display: "flex", gap: 8 }}>
+            <button onClick={addLead} style={{ background: GOLD, color: NAVY, border: "none", borderRadius: 8, padding: "8px 18px", fontSize: 13, fontWeight: 600, cursor: "pointer" }}>Save Lead</button>
+            <button onClick={() => setShowForm(false)} style={{ background: "transparent", color: TEXT_MID, border: `1px solid ${BORDER}`, borderRadius: 8, padding: "8px 18px", fontSize: 13, cursor: "pointer" }}>Cancel</button>
+          </div>
+        </div>
+      )}
+
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 12 }}>
+        {statuses.map(status => {
+          const cfg = STATUS_CONFIG[status];
+          const statusLeads = leads.filter(l => l.status === status);
+          return (
+            <div key={status}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
+                <span style={{ color: cfg.color, fontSize: 12, fontWeight: 500 }}>{cfg.label.toUpperCase()}</span>
+                <span style={{ background: SURFACE2, color: TEXT_DIM, borderRadius: 10, fontSize: 11, padding: "1px 7px" }}>{statusLeads.length}</span>
+              </div>
+              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                {statusLeads.map(lead => (
+                  <div key={lead.id} style={{ background: SURFACE, border: `1px solid ${BORDER}`, borderRadius: 10, padding: "12px 14px" }}>
+                    <div style={{ color: TEXT, fontSize: 13, fontWeight: 500, marginBottom: 4 }}>{lead.name}</div>
+                    <div style={{ color: TEXT_DIM, fontSize: 11, marginBottom: 8 }}>{lead.visaType} → {lead.targetCountry || "TBD"}</div>
+                    <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                      <i className="ti ti-brand-whatsapp" style={{ fontSize: 12, color: "#25d366" }} aria-hidden="true" />
+                      <span style={{ color: TEXT_DIM, fontSize: 11 }}>{lead.phone}</span>
+                    </div>
+                    <div style={{ marginTop: 8, display: "flex", alignItems: "center", gap: 6 }}>
+                      <span style={{ fontSize: 10, color: TEXT_DIM, background: SURFACE2, padding: "2px 6px", borderRadius: 4 }}>{lead.source}</span>
+                      <span style={{ fontSize: 10, color: TEXT_DIM }}>{lead.createdAt}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function DocumentChecker() {
+  const [docs, setDocs] = useState(SAMPLE_DATA.documents);
+  const [analyzing, setAnalyzing] = useState(null);
+  const [filter, setFilter] = useState("all");
+
+  const simulateAICheck = async (docId) => {
+    setAnalyzing(docId);
+    await new Promise(r => setTimeout(r, 2200));
+    setDocs(d => d.map(doc => {
+      if (doc.id !== docId) return doc;
+      const mockFlags = doc.type === "passport" ? [] :
+        doc.type === "bank_statement" ? ["bank_statement_too_old"] :
+        doc.type === "photo" ? ["photo_background_issue"] : [];
+      return { ...doc, status: mockFlags.length ? "flagged" : "approved", flags: mockFlags, confidence: 0.91 };
+    }));
+    setAnalyzing(null);
+  };
+
+  const filtered = filter === "all" ? docs : docs.filter(d => d.status === filter);
+
+  return (
+    <div>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 20 }}>
+        <div>
+          <h1 style={{ color: TEXT, fontSize: 20, fontWeight: 500, margin: 0 }}>AI Document Checker</h1>
+          <p style={{ color: TEXT_DIM, fontSize: 13, margin: "4px 0 0" }}>Claude-powered extraction + rule-based validation</p>
+        </div>
+        <div style={{ display: "flex", gap: 6 }}>
+          {["all", "pending", "approved", "flagged"].map(f => (
+            <button key={f} onClick={() => setFilter(f)}
+              style={{ background: filter === f ? GOLD : SURFACE2, color: filter === f ? NAVY : TEXT_MID, border: `1px solid ${filter === f ? GOLD : BORDER}`, borderRadius: 8, padding: "7px 14px", fontSize: 12, fontWeight: filter === f ? 600 : 400, cursor: "pointer" }}>
+              {f.charAt(0).toUpperCase() + f.slice(1)}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div style={{ background: SURFACE2, border: `1px solid ${BORDER}`, borderRadius: 12, padding: "14px 18px", marginBottom: 20, display: "flex", gap: 32 }}>
+        {[
+          { label: "Total Documents", value: docs.length, color: TEXT },
+          { label: "Approved", value: docs.filter(d => d.status === "approved").length, color: "#34d399" },
+          { label: "Flagged", value: docs.filter(d => d.status === "flagged").length, color: "#f87171" },
+          { label: "Pending Review", value: docs.filter(d => d.status === "pending").length, color: TEXT_MID },
+        ].map(({ label, value, color }) => (
+          <div key={label}>
+            <div style={{ color: TEXT_DIM, fontSize: 11 }}>{label}</div>
+            <div style={{ color, fontSize: 22, fontWeight: 500 }}>{value}</div>
+          </div>
+        ))}
+      </div>
+
+      <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+        {filtered.map(doc => (
+          <div key={doc.id} style={{ background: SURFACE, border: `1px solid ${doc.status === "flagged" ? RED + "55" : doc.status === "approved" ? GREEN + "55" : BORDER}`, borderRadius: 12, padding: "16px 20px" }}>
+            <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: doc.flags.length ? 12 : 0 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                <div style={{ width: 38, height: 38, borderRadius: 8, background: SURFACE2, display: "flex", alignItems: "center", justifyContent: "center" }}>
+                  <i className="ti ti-file" style={{ fontSize: 18, color: TEXT_MID }} aria-hidden="true" />
+                </div>
+                <div>
+                  <div style={{ color: TEXT, fontWeight: 500, fontSize: 14 }}>{DOC_LABELS[doc.type] || doc.type}</div>
+                  <div style={{ color: TEXT_DIM, fontSize: 12 }}>{doc.clientName} · {doc.fileName} · {doc.uploadedAt}</div>
+                </div>
+              </div>
+              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                {doc.confidence && (
+                  <span style={{ color: TEXT_DIM, fontSize: 11 }}>AI confidence: {Math.round(doc.confidence * 100)}%</span>
+                )}
+                <Badge status={doc.status} />
+                {doc.status === "pending" && (
+                  <button onClick={() => simulateAICheck(doc.id)} disabled={analyzing === doc.id}
+                    style={{ background: GOLD, color: NAVY, border: "none", borderRadius: 8, padding: "6px 12px", fontSize: 12, fontWeight: 600, cursor: analyzing === doc.id ? "wait" : "pointer", opacity: analyzing === doc.id ? 0.7 : 1 }}>
+                    {analyzing === doc.id ? "Analyzing..." : "Run AI Check"}
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {doc.flags.length > 0 && (
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 6, paddingTop: 10, borderTop: `1px solid ${BORDER}` }}>
+                {doc.flags.map(flag => (
+                  <span key={flag} style={{ display: "flex", alignItems: "center", gap: 5, background: RED_BG, border: `1px solid ${RED}55`, color: "#f87171", fontSize: 11, padding: "4px 10px", borderRadius: 20 }}>
+                    <i className="ti ti-alert-circle" style={{ fontSize: 12 }} aria-hidden="true" />
+                    {FLAG_LABELS[flag] || flag}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function CaptchaQueue() {
+  const [checkpoints, setCheckpoints] = useState(SAMPLE_DATA.captchaCheckpoints);
+
+  const claim = (id) => setCheckpoints(c => c.map(cp => cp.id === id ? { ...cp, status: "in_progress" } : cp));
+  const resolve = (id) => setCheckpoints(c => c.map(cp => cp.id === id ? { ...cp, status: "resolved" } : cp));
+
+  const pending = checkpoints.filter(c => c.status !== "resolved");
+
+  return (
+    <div>
+      <div style={{ marginBottom: 20 }}>
+        <h1 style={{ color: TEXT, fontSize: 20, fontWeight: 500, margin: 0 }}>Manual CAPTCHA Queue</h1>
+        <p style={{ color: TEXT_DIM, fontSize: 13, margin: "4px 0 0" }}>Human-in-the-loop checkpoint — staff solve manually, system waits</p>
+      </div>
+
+      {pending.length === 0 ? (
+        <div style={{ background: GREEN_BG, border: `1px solid ${GREEN}55`, borderRadius: 12, padding: "24px 20px", textAlign: "center" }}>
+          <i className="ti ti-circle-check" style={{ fontSize: 32, color: "#34d399", display: "block", marginBottom: 8 }} aria-hidden="true" />
+          <div style={{ color: "#34d399", fontWeight: 500 }}>All clear — no pending CAPTCHAs</div>
+          <div style={{ color: "#1a5c33", fontSize: 13, marginTop: 4 }}>Submissions are running normally</div>
+        </div>
+      ) : (
+        <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+          {pending.map(cp => (
+            <div key={cp.id} style={{ background: SURFACE, border: `1px solid ${cp.status === "pending" ? "#ff6b3555" : GOLD + "44"}`, borderRadius: 12, padding: "20px 24px" }}>
+              <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 16 }}>
+                <div>
+                  <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 6 }}>
+                    <div style={{ width: 10, height: 10, borderRadius: "50%", background: cp.status === "pending" ? "#ff6b35" : GOLD, animation: "pulse 1.5s infinite" }} />
+                    <span style={{ color: cp.status === "pending" ? "#ff6b35" : GOLD, fontWeight: 600, fontSize: 14 }}>
+                      {cp.status === "pending" ? "Waiting for staff" : "In progress"}
+                    </span>
+                  </div>
+                  <div style={{ color: TEXT, fontSize: 16, fontWeight: 500 }}>{cp.portal}</div>
+                  <div style={{ color: TEXT_DIM, fontSize: 13, marginTop: 2 }}>Application {cp.appId} · Client: {cp.clientName}</div>
+                </div>
+                <Badge status={cp.status} custom={cp.status === "pending" ? { label: "Pending", color: "#ff6b35", bg: "#2e1408" } : { label: "In Progress", color: GOLD, bg: AMBER_BG }} />
+              </div>
+
+              <div style={{ background: SURFACE2, borderRadius: 8, padding: "12px 16px", marginBottom: 16, display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 12 }}>
+                <div><div style={{ color: TEXT_DIM, fontSize: 11, marginBottom: 2 }}>CAPTCHA TYPE</div><div style={{ color: TEXT, fontSize: 13 }}>{cp.captchaType.replace("_", " ")}</div></div>
+                <div><div style={{ color: TEXT_DIM, fontSize: 11, marginBottom: 2 }}>PORTAL URL</div><div style={{ color: "#4a9eff", fontSize: 12, wordBreak: "break-all" }}>{cp.sessionUrl}</div></div>
+                <div><div style={{ color: TEXT_DIM, fontSize: 11, marginBottom: 2 }}>DETECTED AT</div><div style={{ color: TEXT, fontSize: 13 }}>{cp.createdAt}</div></div>
+              </div>
+
+              <div style={{ background: "#1a0a00", border: "1px solid #ff6b3533", borderRadius: 8, padding: "10px 14px", marginBottom: 16, fontSize: 12, color: "#cc7755" }}>
+                <i className="ti ti-info-circle" style={{ fontSize: 13, marginRight: 6 }} aria-hidden="true" />
+                Staff must open the portal URL, solve the CAPTCHA manually, then click "Mark Resolved" to continue the submission.
+              </div>
+
+              <div style={{ display: "flex", gap: 10 }}>
+                {cp.status === "pending" && (
+                  <button onClick={() => claim(cp.id)} style={{ background: "#ff6b35", color: "#fff", border: "none", borderRadius: 8, padding: "9px 18px", fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
+                    Claim & Open Portal
+                  </button>
+                )}
+                {cp.status === "in_progress" && (
+                  <>
+                    <a href={cp.sessionUrl} target="_blank" rel="noopener noreferrer" style={{ background: SURFACE2, color: TEXT, border: `1px solid ${BORDER}`, borderRadius: 8, padding: "9px 18px", fontSize: 13, textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 6 }}>
+                      Open Portal <i className="ti ti-external-link" style={{ fontSize: 13 }} aria-hidden="true" />
+                    </a>
+                    <button onClick={() => resolve(cp.id)} style={{ background: GREEN_BG, color: "#34d399", border: `1px solid ${GREEN}55`, borderRadius: 8, padding: "9px 18px", fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
+                      <i className="ti ti-check" style={{ fontSize: 13, marginRight: 5 }} aria-hidden="true" />
+                      Mark Resolved
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div style={{ marginTop: 20, background: SURFACE, border: `1px solid ${BORDER}`, borderRadius: 12, padding: "14px 20px" }}>
+        <div style={{ color: TEXT_MID, fontSize: 13, fontWeight: 500, marginBottom: 12 }}>Portal CAPTCHA Reference</div>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+          {[
+            ["UAE ICA / ICP", "Image grid / reCAPTCHA v2", "Login + submission"],
+            ["GDRFA Dubai", "Slider / image", "Appointment booking"],
+            ["VFS Global", "reCAPTCHA v2", "Slot selection + submit"],
+            ["BLS International", "Image text", "Login page"],
+            ["Embassy portals", "Varies (Turnstile / custom)", "Usually form submit"],
+            ["TLScontact", "reCAPTCHA v3 (invisible)", "Suspicious activity trigger"],
+          ].map(([portal, type, trigger]) => (
+            <div key={portal} style={{ background: SURFACE2, borderRadius: 8, padding: "10px 12px" }}>
+              <div style={{ color: TEXT, fontSize: 12, fontWeight: 500 }}>{portal}</div>
+              <div style={{ color: TEXT_DIM, fontSize: 11 }}>{type}</div>
+              <div style={{ color: TEXT_DIM, fontSize: 10, marginTop: 2 }}>Trigger: {trigger}</div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function TaskBoard() {
+  const [tasks, setTasks] = useState(SAMPLE_DATA.tasks);
+  const cols = ["open", "in_progress", "done"];
+
+  const move = (taskId, newStatus) => {
+    setTasks(t => t.map(task => task.id === taskId ? { ...task, status: newStatus } : task));
+  };
+
+  return (
+    <div>
+      <div style={{ marginBottom: 20 }}>
+        <h1 style={{ color: TEXT, fontSize: 20, fontWeight: 500, margin: 0 }}>Staff Task Board</h1>
+        <p style={{ color: TEXT_DIM, fontSize: 13, margin: "4px 0 0" }}>{tasks.filter(t => t.status !== "done").length} open tasks</p>
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 14 }}>
+        {cols.map(col => {
+          const cfg = STATUS_CONFIG[col];
+          const colTasks = tasks.filter(t => t.status === col);
+          return (
+            <div key={col}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
+                <span style={{ color: cfg.color, fontSize: 12, fontWeight: 500 }}>{cfg.label.toUpperCase()}</span>
+                <span style={{ background: SURFACE2, color: TEXT_DIM, borderRadius: 10, fontSize: 11, padding: "1px 7px" }}>{colTasks.length}</span>
+              </div>
+              <div style={{ display: "flex", flexDirection: "column", gap: 8, minHeight: 80 }}>
+                {colTasks.map(task => (
+                  <div key={task.id} style={{ background: SURFACE, border: `1px solid ${BORDER}`, borderRadius: 10, padding: "13px 14px" }}>
+                    <div style={{ color: TEXT, fontSize: 13, fontWeight: 500, marginBottom: 4 }}>{task.type}</div>
+                    <div style={{ color: TEXT_DIM, fontSize: 11, marginBottom: 6 }}>{task.clientName} · {task.appId}</div>
+                    <div style={{ color: TEXT_DIM, fontSize: 11, marginBottom: 10 }}>{task.note}</div>
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                        <div style={{ width: 22, height: 22, borderRadius: "50%", background: GOLD, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 9, fontWeight: 700, color: NAVY }}>
+                          {task.assignedTo.split(" ").map(n => n[0]).join("")}
+                        </div>
+                        <span style={{ color: TEXT_DIM, fontSize: 11 }}>{task.dueDate}</span>
+                      </div>
+                      <div style={{ display: "flex", gap: 4 }}>
+                        {col !== "open" && <button onClick={() => move(task.id, cols[cols.indexOf(col) - 1])} style={{ background: SURFACE2, border: `1px solid ${BORDER}`, color: TEXT_DIM, borderRadius: 6, padding: "3px 7px", fontSize: 10, cursor: "pointer" }}>←</button>}
+                        {col !== "done" && <button onClick={() => move(task.id, cols[cols.indexOf(col) + 1])} style={{ background: GOLD, border: "none", color: NAVY, borderRadius: 6, padding: "3px 7px", fontSize: 10, fontWeight: 600, cursor: "pointer" }}>→</button>}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function Payments() {
+  return (
+    <div>
+      <div style={{ marginBottom: 20 }}>
+        <h1 style={{ color: TEXT, fontSize: 20, fontWeight: 500, margin: 0 }}>Payment Tracker</h1>
+        <p style={{ color: TEXT_DIM, fontSize: 13, margin: "4px 0 0" }}>Revenue: AED {SAMPLE_DATA.payments.filter(p => p.status === "paid").reduce((s, p) => s + p.amount, 0).toLocaleString()} collected</p>
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 12, marginBottom: 20 }}>
+        <KPICard icon="ti-check" label="Collected" value={"AED " + SAMPLE_DATA.payments.filter(p => p.status === "paid").reduce((s, p) => s + p.amount, 0).toLocaleString()} sub="2 payments" color="#34d399" />
+        <KPICard icon="ti-clock" label="Pending" value={"AED " + SAMPLE_DATA.payments.filter(p => p.status === "pending").reduce((s, p) => s + p.amount, 0).toLocaleString()} sub="1 payment" color={TEXT_MID} />
+        <KPICard icon="ti-adjustments-half" label="Partial" value={"AED " + SAMPLE_DATA.payments.filter(p => p.status === "partial").reduce((s, p) => s + p.amount, 0).toLocaleString()} sub="1 payment" color={GOLD} />
+      </div>
+      <div style={{ background: SURFACE, border: `1px solid ${BORDER}`, borderRadius: 12, overflow: "hidden" }}>
+        <table style={{ width: "100%", borderCollapse: "collapse" }}>
+          <thead>
+            <tr style={{ background: SURFACE2 }}>
+              {["Client", "Application", "Amount", "Method", "Status", "Date"].map(h => (
+                <th key={h} style={{ padding: "10px 16px", textAlign: "left", color: TEXT_DIM, fontSize: 11, fontWeight: 500, letterSpacing: "0.05em" }}>{h.toUpperCase()}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {SAMPLE_DATA.payments.map((p, i) => (
+              <tr key={p.id} style={{ borderTop: `1px solid ${BORDER}`, background: i % 2 === 0 ? "transparent" : SURFACE2 + "44" }}>
+                <td style={{ padding: "12px 16px", color: TEXT, fontSize: 13 }}>{p.clientName}</td>
+                <td style={{ padding: "12px 16px", color: TEXT_DIM, fontSize: 12 }}>{p.appId}</td>
+                <td style={{ padding: "12px 16px", color: TEXT, fontSize: 13, fontWeight: 500 }}>AED {p.amount.toLocaleString()}</td>
+                <td style={{ padding: "12px 16px", color: TEXT_DIM, fontSize: 13 }}>{p.method || "—"}</td>
+                <td style={{ padding: "12px 16px" }}><Badge status={p.status} /></td>
+                <td style={{ padding: "12px 16px", color: TEXT_DIM, fontSize: 13 }}>{p.paidAt || "—"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function EligibilityChecker() {
+  const [form, setForm] = useState({ nationality: "", visaType: "Tourist Visa", targetCountry: "UK", emiratesId: "yes", passport6m: "yes", bankBalance: "", employed: "yes" });
+  const [result, setResult] = useState(null);
+
+  const check = () => {
+    const issues = [];
+    if (form.passport6m !== "yes") issues.push("Passport must have at least 6 months validity");
+    if (form.emiratesId !== "yes") issues.push("Valid Emirates ID required for UAE resident applications");
+    if (parseInt(form.bankBalance) < 5000) issues.push("Minimum bank balance of AED 5,000 recommended");
+    if (form.employed !== "yes" && form.visaType === "Tourist Visa") issues.push("Employment proof strengthens tourist visa applications");
+    setResult({ eligible: issues.length === 0, issues, score: Math.max(0, 100 - issues.length * 25) });
+  };
+
+  return (
+    <div>
+      <div style={{ marginBottom: 20 }}>
+        <h1 style={{ color: TEXT, fontSize: 20, fontWeight: 500, margin: 0 }}>Eligibility Checker</h1>
+        <p style={{ color: TEXT_DIM, fontSize: 13, margin: "4px 0 0" }}>Pre-screen client eligibility before starting application</p>
+      </div>
+
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20 }}>
+        <div style={{ background: SURFACE, border: `1px solid ${BORDER}`, borderRadius: 12, padding: 20 }}>
+          <div style={{ color: GOLD, fontWeight: 500, fontSize: 14, marginBottom: 16 }}>Client Details</div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+            {[
+              { key: "nationality", label: "Nationality", type: "text", placeholder: "e.g. Indian, Pakistani..." },
+              { key: "bankBalance", label: "Bank Balance (AED)", type: "number", placeholder: "e.g. 15000" },
+            ].map(({ key, label, type, placeholder }) => (
+              <div key={key}>
+                <div style={{ color: TEXT_DIM, fontSize: 11, marginBottom: 4 }}>{label}</div>
+                <input type={type} placeholder={placeholder} value={form[key]} onChange={e => setForm(f => ({ ...f, [key]: e.target.value }))}
+                  style={{ width: "100%", background: SURFACE2, border: `1px solid ${BORDER}`, borderRadius: 8, padding: "8px 12px", color: TEXT, fontSize: 13, boxSizing: "border-box" }} />
+              </div>
+            ))}
+            {[
+              { key: "visaType", label: "Visa Type", options: VISA_TYPES },
+              { key: "targetCountry", label: "Target Country", options: ["UK", "Canada", "USA", "Germany", "France", "Australia", "UAE", "Schengen"] },
+              { key: "passport6m", label: "Passport valid 6+ months?", options: ["yes", "no"] },
+              { key: "emiratesId", label: "Valid Emirates ID?", options: ["yes", "no"] },
+              { key: "employed", label: "Currently employed?", options: ["yes", "no", "self-employed"] },
+            ].map(({ key, label, options }) => (
+              <div key={key}>
+                <div style={{ color: TEXT_DIM, fontSize: 11, marginBottom: 4 }}>{label}</div>
+                <select value={form[key]} onChange={e => setForm(f => ({ ...f, [key]: e.target.value }))}
+                  style={{ width: "100%", background: SURFACE2, border: `1px solid ${BORDER}`, borderRadius: 8, padding: "8px 12px", color: TEXT, fontSize: 13 }}>
+                  {options.map(o => <option key={o}>{o}</option>)}
+                </select>
+              </div>
+            ))}
+            <button onClick={check} style={{ background: GOLD, color: NAVY, border: "none", borderRadius: 8, padding: "10px", fontSize: 13, fontWeight: 600, cursor: "pointer", marginTop: 4 }}>
+              Run Eligibility Check
+            </button>
+          </div>
+        </div>
+
+        <div>
+          {!result ? (
+            <div style={{ background: SURFACE, border: `1px solid ${BORDER}`, borderRadius: 12, padding: 20, height: "100%", display: "flex", alignItems: "center", justifyContent: "center" }}>
+              <div style={{ textAlign: "center" }}>
+                <i className="ti ti-clipboard-check" style={{ fontSize: 40, color: TEXT_DIM, display: "block", marginBottom: 10 }} aria-hidden="true" />
+                <div style={{ color: TEXT_DIM, fontSize: 14 }}>Fill in the form and run the eligibility check</div>
+              </div>
+            </div>
+          ) : (
+            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              <div style={{ background: result.eligible ? GREEN_BG : RED_BG, border: `1px solid ${result.eligible ? GREEN : RED}55`, borderRadius: 12, padding: "20px 24px", textAlign: "center" }}>
+                <i className={`ti ti-${result.eligible ? "circle-check" : "circle-x"}`} style={{ fontSize: 36, color: result.eligible ? "#34d399" : "#f87171", display: "block", marginBottom: 8 }} aria-hidden="true" />
+                <div style={{ color: result.eligible ? "#34d399" : "#f87171", fontSize: 18, fontWeight: 500 }}>
+                  {result.eligible ? "Eligible to Proceed" : "Issues Found"}
+                </div>
+                <div style={{ color: result.eligible ? "#1a5c33" : "#7a2222", fontSize: 13, marginTop: 4 }}>
+                  Eligibility score: {result.score}/100
+                </div>
+              </div>
+
+              {result.issues.length > 0 && (
+                <div style={{ background: SURFACE, border: `1px solid ${BORDER}`, borderRadius: 12, padding: "16px 20px" }}>
+                  <div style={{ color: "#f87171", fontWeight: 500, fontSize: 13, marginBottom: 10 }}>Issues to Resolve</div>
+                  <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                    {result.issues.map((issue, i) => (
+                      <div key={i} style={{ display: "flex", alignItems: "flex-start", gap: 8 }}>
+                        <i className="ti ti-alert-circle" style={{ fontSize: 14, color: "#f87171", marginTop: 1, flexShrink: 0 }} aria-hidden="true" />
+                        <span style={{ color: TEXT_MID, fontSize: 13 }}>{issue}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div style={{ background: SURFACE, border: `1px solid ${BORDER}`, borderRadius: 12, padding: "16px 20px" }}>
+                <div style={{ color: TEXT_MID, fontWeight: 500, fontSize: 13, marginBottom: 10 }}>Recommended Documents</div>
+                {["Passport (6+ months valid)", "Bank statements (3 months)", "Salary certificate / payslips", "Employment letter", "Passport-size photo (white background)", "Travel insurance"].map(doc => (
+                  <div key={doc} style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
+                    <i className="ti ti-circle-check" style={{ fontSize: 13, color: "#34d399" }} aria-hidden="true" />
+                    <span style={{ color: TEXT_DIM, fontSize: 13 }}>{doc}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Applications() {
+  return (
+    <div>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 20 }}>
+        <div>
+          <h1 style={{ color: TEXT, fontSize: 20, fontWeight: 500, margin: 0 }}>Visa Case Manager</h1>
+          <p style={{ color: TEXT_DIM, fontSize: 13, margin: "4px 0 0" }}>{SAMPLE_DATA.applications.length} applications</p>
+        </div>
+        <button style={{ display: "flex", alignItems: "center", gap: 8, background: GOLD, color: NAVY, border: "none", borderRadius: 8, padding: "9px 16px", fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
+          <i className="ti ti-plus" style={{ fontSize: 14 }} aria-hidden="true" /> New Application
+        </button>
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+        {SAMPLE_DATA.applications.map(app => (
+          <div key={app.id} style={{ background: SURFACE, border: `1px solid ${app.status === "captcha_pending" ? "#ff6b3555" : app.status === "approved" ? GREEN + "55" : BORDER}`, borderRadius: 12, padding: "16px 20px" }}>
+            <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 10 }}>
+              <div>
+                <div style={{ color: TEXT, fontSize: 15, fontWeight: 500 }}>{app.clientName}</div>
+                <div style={{ color: TEXT_DIM, fontSize: 12, marginTop: 2 }}>{app.id} · {app.visaType} → {app.targetCountry}</div>
+              </div>
+              <Badge status={app.status} />
+            </div>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 12, background: SURFACE2, borderRadius: 8, padding: "10px 14px" }}>
+              {[
+                ["Portal", app.portal],
+                ["Assigned", app.assignedTo],
+                ["Appointment", app.appointmentDate || "Not set"],
+                ["Ref No.", app.refNo || "Pending"],
+              ].map(([label, val]) => (
+                <div key={label}>
+                  <div style={{ color: TEXT_DIM, fontSize: 10, marginBottom: 2 }}>{label.toUpperCase()}</div>
+                  <div style={{ color: TEXT, fontSize: 12 }}>{val}</div>
+                </div>
+              ))}
+            </div>
+            {app.status === "captcha_pending" && (
+              <div style={{ marginTop: 10, background: "#2e1408", border: "1px solid #ff6b3533", borderRadius: 8, padding: "8px 12px", display: "flex", alignItems: "center", gap: 8, fontSize: 12, color: "#ff6b35" }}>
+                <i className="ti ti-lock-open" style={{ fontSize: 14 }} aria-hidden="true" />
+                Manual CAPTCHA checkpoint active — see CAPTCHA Queue tab
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function NotificationsPanel() {
+  const [sent, setSent] = useState([]);
+  const [form, setForm] = useState({ clientName: "Mohammed Al Rashidi", channel: "WhatsApp", template: "doc_request" });
+
+  const templates = {
+    doc_request: "Dear {name}, we noticed some issues with your uploaded documents. Please re-upload: bank statement (last 3 months) and passport photo (white background). Our team is here to help — contact us anytime.",
+    approval: "Great news, {name}! Your visa application has been approved. Please collect your documents from our office. Congratulations from the ESHAARE team!",
+    appointment: "Dear {name}, your visa appointment is confirmed for {date}. Please arrive 30 minutes early with all original documents. Contact us if you need to reschedule.",
+    update: "Dear {name}, your visa application is currently under review by the embassy. We will notify you as soon as there is an update. Thank you for your patience.",
+  };
+
+  const send = () => {
+    const msg = templates[form.template].replace("{name}", form.clientName.split(" ")[0]);
+    setSent(s => [{ id: Date.now(), ...form, message: msg, sentAt: new Date().toLocaleTimeString() }, ...s]);
+  };
+
+  return (
+    <div>
+      <div style={{ marginBottom: 20 }}>
+        <h1 style={{ color: TEXT, fontSize: 20, fontWeight: 500, margin: 0 }}>Notifications</h1>
+        <p style={{ color: TEXT_DIM, fontSize: 13, margin: "4px 0 0" }}>WhatsApp + Email client updates</p>
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20 }}>
+        <div style={{ background: SURFACE, border: `1px solid ${BORDER}`, borderRadius: 12, padding: 20 }}>
+          <div style={{ color: GOLD, fontWeight: 500, fontSize: 14, marginBottom: 16 }}>Send Notification</div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+            <div>
+              <div style={{ color: TEXT_DIM, fontSize: 11, marginBottom: 4 }}>CLIENT</div>
+              <select value={form.clientName} onChange={e => setForm(f => ({ ...f, clientName: e.target.value }))}
+                style={{ width: "100%", background: SURFACE2, border: `1px solid ${BORDER}`, borderRadius: 8, padding: "8px 12px", color: TEXT, fontSize: 13 }}>
+                {SAMPLE_DATA.clients.map(c => <option key={c.id}>{c.name}</option>)}
+              </select>
+            </div>
+            <div>
+              <div style={{ color: TEXT_DIM, fontSize: 11, marginBottom: 4 }}>CHANNEL</div>
+              <select value={form.channel} onChange={e => setForm(f => ({ ...f, channel: e.target.value }))}
+                style={{ width: "100%", background: SURFACE2, border: `1px solid ${BORDER}`, borderRadius: 8, padding: "8px 12px", color: TEXT, fontSize: 13 }}>
+                <option>WhatsApp</option><option>Email</option><option>Both</option>
+              </select>
+            </div>
+            <div>
+              <div style={{ color: TEXT_DIM, fontSize: 11, marginBottom: 4 }}>TEMPLATE</div>
+              <select value={form.template} onChange={e => setForm(f => ({ ...f, template: e.target.value }))}
+                style={{ width: "100%", background: SURFACE2, border: `1px solid ${BORDER}`, borderRadius: 8, padding: "8px 12px", color: TEXT, fontSize: 13 }}>
+                <option value="doc_request">Document Re-upload Request</option>
+                <option value="approval">Visa Approved</option>
+                <option value="appointment">Appointment Confirmed</option>
+                <option value="update">Application Status Update</option>
+              </select>
+            </div>
+            <div style={{ background: SURFACE2, borderRadius: 8, padding: "10px 12px", fontSize: 12, color: TEXT_DIM, lineHeight: 1.6 }}>
+              {templates[form.template].replace("{name}", form.clientName.split(" ")[0])}
+            </div>
+            <button onClick={send} style={{ background: GOLD, color: NAVY, border: "none", borderRadius: 8, padding: "10px", fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
+              <i className="ti ti-send" style={{ fontSize: 13, marginRight: 6 }} aria-hidden="true" />
+              Send via {form.channel}
+            </button>
+          </div>
+        </div>
+
+        <div>
+          <div style={{ color: TEXT_MID, fontSize: 13, fontWeight: 500, marginBottom: 12 }}>Sent History</div>
+          {sent.length === 0 ? (
+            <div style={{ background: SURFACE, border: `1px solid ${BORDER}`, borderRadius: 12, padding: "24px 20px", textAlign: "center" }}>
+              <i className="ti ti-bell" style={{ fontSize: 30, color: TEXT_DIM, display: "block", marginBottom: 8 }} aria-hidden="true" />
+              <div style={{ color: TEXT_DIM, fontSize: 13 }}>No notifications sent yet</div>
+            </div>
+          ) : (
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              {sent.map(n => (
+                <div key={n.id} style={{ background: SURFACE, border: `1px solid ${BORDER}`, borderRadius: 10, padding: "12px 16px" }}>
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
+                    <span style={{ color: TEXT, fontSize: 13, fontWeight: 500 }}>{n.clientName}</span>
+                    <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                      <span style={{ fontSize: 10, color: n.channel === "WhatsApp" ? "#25d366" : "#4a9eff" }}>
+                        <i className={`ti ti-brand-${n.channel === "WhatsApp" ? "whatsapp" : "mail"}`} style={{ fontSize: 12 }} aria-hidden="true" /> {n.channel}
+                      </span>
+                      <span style={{ color: TEXT_DIM, fontSize: 11 }}>{n.sentAt}</span>
+                    </div>
+                  </div>
+                  <div style={{ color: TEXT_DIM, fontSize: 12, lineHeight: 1.5 }}>{n.message}</div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Clients() {
+  return (
+    <div>
+      <div style={{ marginBottom: 20 }}>
+        <h1 style={{ color: TEXT, fontSize: 20, fontWeight: 500, margin: 0 }}>Clients</h1>
+        <p style={{ color: TEXT_DIM, fontSize: 13, margin: "4px 0 0" }}>{SAMPLE_DATA.clients.length} registered clients</p>
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+        {SAMPLE_DATA.clients.map(c => (
+          <div key={c.id} style={{ background: SURFACE, border: `1px solid ${BORDER}`, borderRadius: 12, padding: "16px 20px" }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+                <div style={{ width: 42, height: 42, borderRadius: "50%", background: GOLD, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 14, fontWeight: 700, color: NAVY }}>
+                  {c.name.split(" ").map(n => n[0]).join("").slice(0, 2)}
+                </div>
+                <div>
+                  <div style={{ color: TEXT, fontWeight: 500, fontSize: 15 }}>{c.name}</div>
+                  <div style={{ color: TEXT_DIM, fontSize: 12 }}>{c.nationality} · Passport: {c.passportNo}</div>
+                  <div style={{ color: TEXT_DIM, fontSize: 12 }}>EID: {c.emiratesId}</div>
+                </div>
+              </div>
+              <div style={{ textAlign: "right" }}>
+                <Badge status={c.status} />
+                <div style={{ color: TEXT_DIM, fontSize: 12, marginTop: 6 }}>{c.apps} application{c.apps !== 1 ? "s" : ""}</div>
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+
+// ===== AI Visa Assistant (read-and-reason only; never automates portals/CAPTCHAs) =====
+const SUGGESTED = [
+  { icon: "ti-file-search", text: "What's missing from Mohammed's application?" },
+  { icon: "ti-writing", text: "Draft a re-upload request for the flagged photo" },
+  { icon: "ti-calendar-week", text: "Which cases have appointments this week?" },
+  { icon: "ti-clipboard-text", text: "Summarise David Chen's case status" },
+];
+
+// Build a compact, safe context snapshot from live operations data.
+function buildContext(data) {
+  const lines = [];
+  lines.push("=== ESHAARE OPERATIONS SNAPSHOT ===");
+  lines.push("\nAPPLICATIONS:");
+  data.applications.forEach(a => {
+    lines.push(`- ${a.id} | ${a.clientName} | ${a.visaType} → ${a.targetCountry} | portal: ${a.portal} | status: ${a.status} | agent: ${a.assignedTo} | appointment: ${a.appointmentDate || "none"} | ref: ${a.refNo || "pending"}`);
+  });
+  lines.push("\nDOCUMENTS:");
+  data.documents.forEach(d => {
+    lines.push(`- ${d.clientName} | ${d.type} | status: ${d.status}${d.flags.length ? " | flags: " + d.flags.join(", ") : ""}`);
+  });
+  lines.push("\nTASKS:");
+  data.tasks.forEach(t => {
+    lines.push(`- ${t.type} | ${t.clientName} | status: ${t.status} | due: ${t.dueDate} | ${t.note}`);
+  });
+  lines.push("\nPAYMENTS:");
+  data.payments.forEach(p => {
+    lines.push(`- ${p.clientName} | AED ${p.amount} | ${p.status}`);
+  });
+  lines.push("\nCAPTCHA CHECKPOINTS (manual — staff solve these, never automated):");
+  data.captchaCheckpoints.forEach(c => {
+    lines.push(`- ${c.appId} | ${c.clientName} | ${c.portal} | ${c.status}`);
+  });
+  return lines.join("\n");
+}
+
+const SYSTEM_PROMPT = `You are the ESHAARE Visa Assistant, an internal operations assistant for ESHAARE Tours Dubai, a premium visa processing agency.
+
+You help staff (agents and reviewers) understand and act on their live caseload. You can:
+- Summarise the status of any client or application
+- Identify missing, expired, or flagged documents
+- Draft professional, warm client messages (re-upload requests, status updates, approvals)
+- Surface upcoming appointments and overdue tasks
+- Answer questions about payments and case progress
+
+Rules:
+- Only use the operations snapshot provided. If something isn't in the data, say so plainly.
+- Never help automate, bypass, or solve CAPTCHAs on government portals. CAPTCHAs are always solved manually by staff — this is by design. If asked to automate portal submission or CAPTCHA solving, decline and explain that ESHAARE handles those steps manually.
+- Keep answers concise and practical. Staff are busy.
+- When drafting client messages, keep them warm, professional, and clear. Sign off as "The ESHAARE team".
+- Client-facing tone should never blame the client for document issues.`;
+
+function VisaAssistant({ data, open, setOpen }) {
+  const [messages, setMessages] = useState([]);
+  const [input, setInput] = useState("");
+  const [loading, setLoading] = useState(false);
+  const scrollRef = useRef(null);
+
+  useEffect(() => {
+    if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+  }, [messages, loading]);
+
+  const send = async (text) => {
+    const question = (text ?? input).trim();
+    if (!question || loading) return;
+
+    const newMessages = [...messages, { role: "user", content: question }];
+    setMessages(newMessages);
+    setInput("");
+    setLoading(true);
+
+    try {
+      const context = buildContext(data);
+      const apiMessages = newMessages.map(m => ({ role: m.role, content: m.content }));
+      // Prepend context to the first user turn
+      apiMessages[0] = {
+        role: "user",
+        content: `${context}\n\n---\n\nStaff question: ${apiMessages[0].content}`,
+      };
+
+      const response = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: "claude-sonnet-4-6",
+          max_tokens: 1000,
+          system: SYSTEM_PROMPT,
+          messages: apiMessages,
+        }),
+      });
+
+      const result = await response.json();
+      const reply = result.content
+        ?.filter(b => b.type === "text")
+        .map(b => b.text)
+        .join("\n") || "Sorry, I couldn't generate a response.";
+
+      setMessages(m => [...m, { role: "assistant", content: reply }]);
+    } catch (err) {
+      setMessages(m => [...m, { role: "assistant", content: "Something went wrong reaching the assistant. Please try again." }]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  if (!open) {
+    return (
+      <button
+        onClick={() => setOpen(true)}
+        style={{
+          position: "absolute", bottom: 24, right: 24, zIndex: 50,
+          display: "flex", alignItems: "center", gap: 8,
+          background: GOLD, color: NAVY, border: "none", borderRadius: 24,
+          padding: "12px 18px", fontSize: 13, fontWeight: 600, cursor: "pointer",
+          boxShadow: "0 4px 20px rgba(0,0,0,0.4)",
+        }}
+      >
+        <i className="ti ti-sparkles" style={{ fontSize: 16 }} aria-hidden="true" />
+        Visa Assistant
+      </button>
+    );
+  }
+
+  return (
+    <div style={{
+      position: "absolute", top: 0, right: 0, bottom: 0, width: 380, zIndex: 50,
+      background: SURFACE, borderLeft: `1px solid ${BORDER}`,
+      display: "flex", flexDirection: "column", boxShadow: "-8px 0 30px rgba(0,0,0,0.4)",
+    }}>
+      <div style={{ padding: "16px 18px", borderBottom: `1px solid ${BORDER}`, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <div style={{ width: 30, height: 30, borderRadius: 8, background: GOLD, display: "flex", alignItems: "center", justifyContent: "center" }}>
+            <i className="ti ti-sparkles" style={{ fontSize: 15, color: NAVY }} aria-hidden="true" />
+          </div>
+          <div>
+            <div style={{ color: TEXT, fontWeight: 500, fontSize: 14 }}>Visa Assistant</div>
+            <div style={{ color: TEXT_DIM, fontSize: 11 }}>Reads your live caseload</div>
+          </div>
+        </div>
+        <button onClick={() => setOpen(false)} style={{ background: "transparent", border: "none", color: TEXT_MID, cursor: "pointer", padding: 4 }}>
+          <i className="ti ti-x" style={{ fontSize: 18 }} aria-hidden="true" />
+        </button>
+      </div>
+
+      <div ref={scrollRef} style={{ flex: 1, overflowY: "auto", padding: "16px 18px" }}>
+        {messages.length === 0 && (
+          <div>
+            <div style={{ color: TEXT_MID, fontSize: 13, lineHeight: 1.6, marginBottom: 16 }}>
+              Ask me anything about your caseload — missing documents, case status, appointments, or draft a client message.
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              {SUGGESTED.map(s => (
+                <button key={s.text} onClick={() => send(s.text)}
+                  style={{ display: "flex", alignItems: "center", gap: 10, background: SURFACE2, border: `1px solid ${BORDER}`, borderRadius: 10, padding: "10px 12px", color: TEXT_MID, fontSize: 12, cursor: "pointer", textAlign: "left" }}>
+                  <i className={`ti ${s.icon}`} style={{ fontSize: 15, color: GOLD, flexShrink: 0 }} aria-hidden="true" />
+                  {s.text}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+          {messages.map((m, i) => (
+            <div key={i} style={{ display: "flex", justifyContent: m.role === "user" ? "flex-end" : "flex-start" }}>
+              <div style={{
+                maxWidth: "85%", padding: "10px 13px", borderRadius: 12, fontSize: 13, lineHeight: 1.55, whiteSpace: "pre-wrap",
+                background: m.role === "user" ? GOLD : SURFACE2,
+                color: m.role === "user" ? NAVY : TEXT,
+                border: m.role === "user" ? "none" : `1px solid ${BORDER}`,
+              }}>
+                {m.content}
+              </div>
+            </div>
+          ))}
+          {loading && (
+            <div style={{ display: "flex", justifyContent: "flex-start" }}>
+              <div style={{ padding: "10px 13px", borderRadius: 12, background: SURFACE2, border: `1px solid ${BORDER}`, color: TEXT_DIM, fontSize: 13 }}>
+                Thinking…
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div style={{ padding: "14px 18px", borderTop: `1px solid ${BORDER}` }}>
+        <div style={{ display: "flex", gap: 8 }}>
+          <input
+            value={input}
+            onChange={e => setInput(e.target.value)}
+            onKeyDown={e => e.key === "Enter" && send()}
+            placeholder="Ask about a case, doc, or draft a message…"
+            style={{ flex: 1, background: SURFACE2, border: `1px solid ${BORDER}`, borderRadius: 10, padding: "10px 12px", color: TEXT, fontSize: 13, outline: "none" }}
+          />
+          <button onClick={() => send()} disabled={loading || !input.trim()}
+            style={{ background: GOLD, color: NAVY, border: "none", borderRadius: 10, padding: "0 14px", cursor: loading || !input.trim() ? "default" : "pointer", opacity: loading || !input.trim() ? 0.5 : 1 }}>
+            <i className="ti ti-send" style={{ fontSize: 15 }} aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const PAGES = {
+  dashboard: Dashboard,
+  leads: LeadCRM,
+  clients: Clients,
+  applications: Applications,
+  documents: DocumentChecker,
+  captcha: CaptchaQueue,
+  tasks: TaskBoard,
+  payments: Payments,
+  eligibility: EligibilityChecker,
+  notifications: NotificationsPanel,
+};
+
+export default function App() {
+  const [active, setActive] = useState("dashboard");
+  const [assistantOpen, setAssistantOpen] = useState(false);
+  const Page = PAGES[active] || Dashboard;
+
+  return (
+    <div style={{ display: "flex", height: "100vh", background: "#080f1a", fontFamily: "var(--font-sans, system-ui)", minHeight: 600, overflow: "hidden" }}>
+      <style>{`
+        @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+        input, select { outline: none; }
+        input:focus, select:focus { border-color: ${GOLD} !important; }
+        ::-webkit-scrollbar { width: 4px; } 
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: ${BORDER}; border-radius: 2px; }
+        * { box-sizing: border-box; }
+      `}</style>
+      <Sidebar active={active} setActive={setActive} />
+      <main style={{ flex: 1, overflowY: "auto", padding: "28px 32px", background: "#080f1a", position: "relative" }}>
+        <h2 className="sr-only">ESHAARE AI Visa Operations Platform</h2>
+        <Page />
+        <VisaAssistant data={SAMPLE_DATA} open={assistantOpen} setOpen={setAssistantOpen} />
+      </main>
+    </div>
+  );
+}

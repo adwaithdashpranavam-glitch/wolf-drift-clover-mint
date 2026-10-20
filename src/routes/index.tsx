@@ -31,6 +31,7 @@ export const Route = createFileRoute("/")({
 
 type CityFilter = "all" | CityId;
 type StatusFilter = "actionable" | "watched" | SlotStatus | "all";
+type AppTab = "board" | "alerts" | "centres";
 
 const ALERT_KEY = "eshaare-slot-alert";
 const WATCH_KEY = "eshaare-slot-watch";
@@ -65,14 +66,18 @@ function formatStamp(iso: string): string {
   }).format(new Date(iso));
 }
 
-function statusLabel(status: SlotStatus): string {
-  if (status === "date") return "Date published";
-  if (status === "waitlist") return "Waitlist only";
-  if (status === "unpublished") return "Date not on free board";
+function statusLabel(route: SlotRoute): string {
+  if (route.source === "second-board" && route.status === "date") return "Unconfirmed date";
+  if (route.status === "date") return "Date published";
+  if (route.status === "waitlist") return "Waitlist only";
+  if (route.status === "unpublished") return "Date not on free board";
   return "No date";
 }
 
 function actionCopy(route: SlotRoute): string {
+  if (route.source === "second-board" && route.status === "date" && route.earliestDate) {
+    return `A second public board lists ${route.earliestDate} for tourism. Not confirmed. Open the official site. If that calendar is empty, this date is already gone.`;
+  }
   if (route.status === "date" && route.earliestDate) {
     return `Earliest published date is ${route.earliestDate}. Book on the official ${route.centre} site. Dates often disappear in minutes.`;
   }
@@ -95,6 +100,7 @@ function Home() {
   const [refreshError, setRefreshError] = useState<string | null>(null);
   const [city, setCity] = useState<CityFilter>("all");
   const [status, setStatus] = useState<StatusFilter>("actionable");
+  const [tab, setTab] = useState<AppTab>("board");
   const [query, setQuery] = useState("");
   const [alertOn, setAlertOn] = useState(false);
   const [watched, setWatched] = useState<Set<string>>(() => new Set());
@@ -254,45 +260,26 @@ function Home() {
   const waitlisted = snapshot.cities
     .flatMap((board) => board.routes)
     .filter((route) => route.status === "waitlist");
+  const confirmedDates = dated.filter((route) => route.source === "visa-catcher");
+  const secondDates = dated.filter((route) => route.source === "second-board");
   const failed = snapshot.cities.filter((board) => !board.ok);
 
   useEffect(() => {
-    document.title = dated.length
-      ? `${dated.length} date${dated.length === 1 ? "" : "s"} open · Eshaare`
-      : "Eshaare slot monitor";
-  }, [dated.length]);
+    document.title = confirmedDates.length
+      ? `${confirmedDates.length} date${confirmedDates.length === 1 ? "" : "s"} open · Eshaare`
+      : secondDates.length
+        ? `${secondDates.length} unconfirmed · Eshaare`
+        : "Eshaare slot monitor";
+  }, [confirmedDates.length, secondDates.length]);
 
   return (
-    <main className="mx-auto min-h-screen max-w-5xl px-4 py-6 sm:px-6 sm:py-10">
-      <header className="flex flex-col gap-6 border-b border-copper/30 pb-6 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="font-display text-2xl font-semibold tracking-tight text-fg">Eshaare Tours</p>
-          <h1 className="mt-1 text-base font-medium text-muted">Dubai and Abu Dhabi slot monitor</h1>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => void toggleAlerts()}
-            className="inline-flex min-h-11 items-center gap-2 rounded-full border border-copper/40 px-4 text-sm font-medium text-fg"
-          >
-            {alertOn ? <Bell className="size-4 text-copper" /> : <BellOff className="size-4 text-muted" />}
-            {alertOn ? "Alerts on" : "Alerts off"}
-          </button>
-          <button
-            type="button"
-            onClick={testAlert}
-            className="inline-flex min-h-11 items-center gap-2 rounded-full border border-copper/40 px-4 text-sm font-medium text-fg"
-          >
-            Test alert
-          </button>
-          <button
-            type="button"
-            onClick={() => void copyBrief()}
-            className="inline-flex min-h-11 items-center gap-2 rounded-full border border-copper/40 px-4 text-sm font-medium text-fg"
-          >
-            <Copy className="size-4" />
-            {copied ? "Copied" : "Copy brief"}
-          </button>
+    <div className="min-h-screen bg-bg">
+      <header className="sticky top-0 z-10 border-b border-copper/30 bg-bg px-4 py-3">
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-3">
+          <div>
+            <p className="font-display text-xl font-semibold tracking-tight text-fg">Eshaare Slots</p>
+            <h1 className="text-sm font-medium text-muted">Dubai and Abu Dhabi · updated {age}</h1>
+          </div>
           <button
             type="button"
             onClick={() => void refresh(true)}
@@ -304,13 +291,12 @@ function Home() {
           </button>
         </div>
       </header>
+      <main className="mx-auto max-w-5xl px-4 pt-4 pb-28">
 
       <p className="mt-4 flex items-start gap-2 text-sm text-muted">
         <Clock className="mt-0.5 size-4 shrink-0 text-copper" />
         <span>
-          Read at {formatStamp(snapshot.fetchedAt)} GST ({age}) from the public Visa Catcher city boards, which watch
-          VFS Global. This page checks again every 30 seconds. It is not the embassy, and a date here is not a visa. If
-          this board and the centre disagree, the centre site wins.
+          Read at {formatStamp(snapshot.fetchedAt)} GST ({age}) from Visa Catcher and a second public tourism board. This page checks again every 30 seconds. A second-board date is not confirmed. If a board and the centre disagree, the centre site wins.
         </span>
       </p>
       {notifyNote ? <p className="mt-3 text-sm text-muted">{notifyNote}</p> : null}
@@ -320,17 +306,30 @@ function Home() {
           {failed.map((board) => `${board.label}: ${board.error}`).join(" ")} Previous dates were not invented.
         </p>
       ) : null}
+      {snapshot.notes.length > 0 ? (
+        <p className="mt-4 rounded-2xl border border-copper/40 bg-surface px-4 py-3 text-sm text-fg">
+          {snapshot.notes.join(" ")} No dates were filled in for a board that failed.
+        </p>
+      ) : null}
       {refreshError ? (
         <p className="mt-4 rounded-2xl border border-copper/40 bg-surface px-4 py-3 text-sm text-fg">{refreshError}</p>
       ) : null}
 
+      {tab === "board" && (
+      <>
       <section className="mt-6 grid gap-3 sm:grid-cols-3">
         <Stat
           icon={<CalendarCheck className="size-5 text-bg" />}
           tone="solid"
           label="Dates published"
-          value={String(dated.length)}
-          note={dated.length === 0 ? "None right now" : dated.map((route) => `${route.cityLabel} → ${route.country}`).join(", ")}
+          value={String(confirmedDates.length)}
+          note={
+            confirmedDates.length === 0
+              ? secondDates.length
+                ? `${secondDates.length} unconfirmed on the second board`
+                : "None right now"
+              : confirmedDates.map((route) => `${route.cityLabel} → ${route.country}`).join(", ")
+          }
         />
         <Stat
           icon={<Clock className="size-5 text-copper" />}
@@ -346,30 +345,13 @@ function Home() {
         />
       </section>
 
-      <section className="mt-6">
-        <h2 className="font-display text-xl font-semibold">Changes since last refresh</h2>
-        {changes.length === 0 ? (
-          <p className="mt-2 text-sm text-muted">None yet. Refresh to compare against the previous reading.</p>
-        ) : (
-          <ul className="mt-2 grid gap-2">
-            {changes.map((change) => (
-              <li key={change.key} className="rounded-2xl bg-surface px-4 py-3 text-sm text-fg">
-                {change.city} → {change.country} ({change.category}): {change.from} → {change.to}
-                {change.earliestDate ? ` · ${change.earliestDate}` : ""}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      {dated.length === 0 ? (
+      {confirmedDates.length === 0 ? (
         <p className="mt-6 rounded-2xl bg-surface px-4 py-4 text-sm text-fg">
-          No bookable date is published for Dubai or Abu Dhabi at this reading. Do not quote a date to a client until
-          one appears here or on the official centre site.
+          Visa Catcher has no published date for Dubai or Abu Dhabi. Do not quote a date from that board.
         </p>
       ) : (
         <ul className="mt-6 grid gap-3">
-          {dated.map((route) => (
+          {confirmedDates.map((route) => (
             <li key={routeKey(route)}>
               <RouteCard
                 route={route}
@@ -381,6 +363,28 @@ function Home() {
           ))}
         </ul>
       )}
+
+      <section className="mt-6">
+        <h2 className="font-display text-xl font-semibold">Second board — not confirmed</h2>
+        <p className="mt-2 text-sm text-muted">
+          Tourism dates from schengenappointments.com. These are leads. Open the official calendar before telling a client.
+        </p>
+        {secondDates.length === 0 ? (
+          <p className="mt-3 text-sm text-muted">No tourism date listed on the second board.</p>
+        ) : (
+          <ul className="mt-3 grid gap-3">
+            {secondDates.map((route) => (
+              <li key={routeKey(route)}>
+                <RouteCard
+                  route={route}
+                  watched={watched.has(routeKey(route))}
+                  onWatch={() => toggleWatch(routeKey(route))}
+                />
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
       <div className="mt-8 flex flex-col gap-3">
         <div className="flex flex-wrap gap-2">
@@ -448,11 +452,57 @@ function Home() {
         </p>
       ) : null}
 
-      <section className="mt-10">
-        <h2 className="font-display text-2xl font-semibold">Recent alerts</h2>
-        <p className="mt-2 max-w-2xl text-sm text-muted">
-          Fired in this browser when a published date is new, or a watched waitlist opens. Watch a country to limit
-          them. Leave the watchlist empty and every new date or waitlist alerts. The tab has to stay open.
+      <footer className="mt-10 border-t border-copper/30 pt-4 text-sm text-muted">
+        Each row is one category the public board publishes. An empty date is for that category only. Spain is not on
+        these city pages. Eshaare does not issue visas and does not guarantee a slot.
+      </footer>
+      </>
+      )}
+
+      {tab === "alerts" && (
+      <section>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => void toggleAlerts()}
+            className="inline-flex min-h-11 items-center gap-2 rounded-full border border-copper/40 px-4 text-sm font-medium text-fg"
+          >
+            {alertOn ? <Bell className="size-4 text-copper" /> : <BellOff className="size-4 text-muted" />}
+            {alertOn ? "Alerts on" : "Alerts off"}
+          </button>
+          <button
+            type="button"
+            onClick={testAlert}
+            className="inline-flex min-h-11 items-center gap-2 rounded-full border border-copper/40 px-4 text-sm font-medium text-fg"
+          >
+            Test alert
+          </button>
+          <button
+            type="button"
+            onClick={() => void copyBrief()}
+            className="inline-flex min-h-11 items-center gap-2 rounded-full border border-copper/40 px-4 text-sm font-medium text-fg"
+          >
+            <Copy className="size-4" />
+            {copied ? "Copied" : "Copy brief"}
+          </button>
+        </div>
+        <h2 className="mt-6 font-display text-xl font-semibold">Changes since last refresh</h2>
+        {changes.length === 0 ? (
+          <p className="mt-2 text-sm text-muted">None yet. Refresh on the Slots tab, then come back here.</p>
+        ) : (
+          <ul className="mt-2 grid gap-2">
+            {changes.map((change) => (
+              <li key={change.key} className="rounded-2xl bg-surface px-4 py-3 text-sm text-fg">
+                {change.city} → {change.country} ({change.category}): {change.from} → {change.to}
+                {change.earliestDate ? ` · ${change.earliestDate}` : ""}
+              </li>
+            ))}
+          </ul>
+        )}
+        <h2 className="mt-8 font-display text-xl font-semibold">Recent alerts</h2>
+        <p className="mt-2 text-sm text-muted">
+          A chime plays in this browser when a new date or waitlist appears. Leave this app open. Add it to your home
+          screen if you want the icon. A second-board date is not confirmed.
         </p>
         {alertLog.length === 0 ? (
           <p className="mt-3 text-sm text-muted">No new dates since alerts were turned on.</p>
@@ -477,12 +527,13 @@ function Home() {
           </ul>
         )}
       </section>
+      )}
 
-      <section className="mt-10">
-        <h2 className="font-display text-2xl font-semibold">Official VFS pages</h2>
-        <p className="mt-2 max-w-2xl text-sm text-muted">
-          UAE applicant pages. Open one to check and book yourself. This monitor does not sign in and does not read the
-          centre calendar, so a date is real only when the public board or that page shows it.
+      {tab === "centres" && (
+      <section>
+        <h2 className="font-display text-xl font-semibold">Official centre pages</h2>
+        <p className="mt-2 text-sm text-muted">
+          Open a page to check and book yourself. This app does not sign in and does not read the centre calendar.
         </p>
         {(["Schengen and UK", "Other"] as const).map((group) => (
           <div key={group} className="mt-4">
@@ -505,12 +556,16 @@ function Home() {
           </div>
         ))}
       </section>
-
-      <footer className="mt-10 border-t border-copper/30 pt-4 text-sm text-muted">
-        Each row is one category the public board publishes. An empty date is for that category only. Spain is not on
-        these city pages. Eshaare does not issue visas and does not guarantee a slot.
-      </footer>
-    </main>
+      )}
+      </main>
+      <nav className="fixed inset-x-0 bottom-0 z-10 border-t border-copper/30 bg-bg px-2 py-2">
+        <div className="mx-auto grid max-w-5xl grid-cols-3 gap-2">
+          <TabButton active={tab === "board"} onClick={() => setTab("board")} icon={<CalendarCheck className="size-4" />} label="Slots" />
+          <TabButton active={tab === "alerts"} onClick={() => setTab("alerts")} icon={alertOn ? <Bell className="size-4" /> : <BellOff className="size-4" />} label="Alerts" />
+          <TabButton active={tab === "centres"} onClick={() => setTab("centres")} icon={<MapPin className="size-4" />} label="Centres" />
+        </div>
+      </nav>
+    </div>
   );
 }
 
@@ -532,7 +587,7 @@ function toAlert(route: SlotRoute): AlertEntry {
     city: route.cityLabel,
     country: route.country,
     category: route.category,
-    date: route.status === "date" && route.earliestDate ? route.earliestDate : "Waitlist opened",
+    date: route.source === "second-board" && route.earliestDate ? `Unconfirmed ${route.earliestDate}` : route.status === "date" && route.earliestDate ? route.earliestDate : "Waitlist opened",
     portal: route.portalUrl,
   };
 }
@@ -558,10 +613,13 @@ function readLog(): AlertEntry[] {
 function notify(route: SlotRoute) {
   if (!("Notification" in window) || Notification.permission !== "granted") return;
   const dated = route.status === "date" && route.earliestDate;
-  const title = dated ? `${route.country} date published` : `${route.country} waitlist opened`;
-  const body = dated
-    ? `${route.cityLabel} · ${route.category}. Earliest published ${route.earliestDate}. Book on the official site.`
-    : `${route.cityLabel} · ${route.category}. Waitlist is open. That is not a booking.`;
+  const unconfirmed = dated && route.source === "second-board";
+  const title = unconfirmed ? `${route.country} unconfirmed date` : dated ? `${route.country} date published` : `${route.country} waitlist opened`;
+  const body = unconfirmed
+    ? `${route.cityLabel} · tourism. Second board lists ${route.earliestDate}. Not confirmed. Check the official calendar.`
+    : dated
+      ? `${route.cityLabel} · ${route.category}. Earliest published ${route.earliestDate}. Book on the official site.`
+      : `${route.cityLabel} · ${route.category}. Waitlist is open. That is not a booking.`;
   const note = new Notification(title, { body });
   if (route.portalUrl) note.onclick = () => window.open(route.portalUrl ?? "", "_blank");
 }
@@ -609,6 +667,33 @@ function Stat({
       <p className="mt-2 font-display text-4xl font-semibold leading-none">{value}</p>
       <p className={solid ? "mt-2 text-sm" : "mt-2 text-sm text-muted"}>{note}</p>
     </article>
+  );
+}
+
+function TabButton({
+  active,
+  onClick,
+  icon,
+  label,
+}: {
+  active: boolean;
+  onClick: () => void;
+  icon: ReactNode;
+  label: string;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={
+        active
+          ? "inline-flex min-h-11 flex-col items-center justify-center gap-1 rounded-2xl bg-copper text-sm font-semibold text-bg"
+          : "inline-flex min-h-11 flex-col items-center justify-center gap-1 rounded-2xl text-sm font-medium text-muted"
+      }
+    >
+      {icon}
+      {label}
+    </button>
   );
 }
 
@@ -664,7 +749,7 @@ function RouteCard({
               : "rounded-full border border-copper/40 px-3 py-1 text-sm font-semibold text-copper"
           }
         >
-          {statusLabel(route.status)}
+          {statusLabel(route)}
         </p>
       </div>
       <p className="mt-4 font-display text-3xl font-semibold leading-tight">

@@ -2,6 +2,8 @@ export type CityId = "dubai" | "abu-dhabi";
 
 export type SlotStatus = "date" | "waitlist" | "none" | "unpublished";
 
+export type SlotSource = "visa-catcher" | "second-board";
+
 export type SlotRoute = {
   city: CityId;
   cityLabel: string;
@@ -14,6 +16,7 @@ export type SlotRoute = {
   lastSeen: string | null;
   portalUrl: string | null;
   centre: string;
+  source: SlotSource;
 };
 
 export type CityBoard = {
@@ -27,6 +30,7 @@ export type CityBoard = {
 export type SlotSnapshot = {
   fetchedAt: string;
   cities: CityBoard[];
+  notes: string[];
 };
 
 export const CITY_LABEL: Record<CityId, string> = {
@@ -175,13 +179,58 @@ export function parseCityBoard(html: string, city: CityId): SlotRoute[] {
       lastSeen,
       portalUrl,
       centre: portalUrl?.includes("vfsglobal.com") ? "VFS Global" : "Official centre",
+      source: "visa-catcher",
+    });
+  }
+  return routes;
+}
+
+const MONTHS = "Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec";
+const DATE_RE = new RegExp(`^\\d{1,2}\\s+(?:${MONTHS})$`, "i");
+
+/** Tourism rows from schengenappointments.com. A date here is not confirmed. */
+export function parseSecondBoard(html: string, city: CityId): SlotRoute[] {
+  const routes: SlotRoute[] = [];
+  const seen = new Set<string>();
+  const rows = html.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi);
+  for (const row of rows) {
+    const body = row[1] ?? "";
+    const href = new RegExp(`/in/${city}/([a-z0-9-]+)/tourism`, "i").exec(body)?.[0];
+    const slug = new RegExp(`/in/${city}/([a-z0-9-]+)/tourism`, "i").exec(body)?.[1]?.toLowerCase();
+    if (!href || !slug || seen.has(slug)) continue;
+    seen.add(slug);
+    const countryRaw = textOf(/<th\b[^>]*>[\s\S]*?<a\b[^>]*>([\s\S]*?)<\/a\s*>/i.exec(body)?.[1] ?? "");
+    const country = countryName(countryRaw);
+    if (!country) continue;
+    const signal = textOf(
+      /<span class="font-bold[^"]*">([\s\S]*?)<\/span>/i.exec(body)?.[1] ??
+        /<span class="text-xs text-error">([\s\S]*?)<\/span>/i.exec(body)?.[1] ??
+        "",
+    );
+    const checked = textOf(/checked\s+([\s\S]*?)<\/span>/i.exec(body)?.[1] ?? "") || "unknown";
+    const earliestDate = DATE_RE.test(signal) ? signal : null;
+    const status: SlotStatus = earliestDate ? "date" : /waitlist/i.test(signal) ? "waitlist" : "none";
+    const portalUrl = PORTALS[slug] ?? PORTALS[country.toLowerCase()] ?? null;
+    routes.push({
+      city,
+      cityLabel: CITY_LABEL[city],
+      country,
+      slug,
+      category: "Tourism",
+      status,
+      earliestDate,
+      sourceChecked: `Second board, checked ${checked}`,
+      lastSeen: null,
+      portalUrl,
+      centre: "VFS Global",
+      source: "second-board",
     });
   }
   return routes;
 }
 
 export function routeKey(route: SlotRoute): string {
-  return `${route.city}:${route.slug}:${route.category}`;
+  return `${route.source}:${route.city}:${route.slug}:${route.category}`;
 }
 
 export type BoardChange = {
@@ -239,14 +288,27 @@ export function clientBrief(snapshot: SlotSnapshot): string {
   }).format(new Date(snapshot.fetchedAt));
   const lines = ["Eshaare Tours — Dubai and Abu Dhabi slot check", `Read ${stamp} GST`, ""];
   for (const city of snapshot.cities) {
-    lines.push(city.ok ? city.label : `${city.label} — board not read (${city.error ?? "error"})`);
-    const dates = city.routes.filter((route) => route.status === "date");
-    const waits = city.routes.filter((route) => route.status === "waitlist");
+    const own = city.routes.filter((route) => route.source === "visa-catcher");
+    const second = city.routes.filter((route) => route.source === "second-board");
+    lines.push(city.ok ? `${city.label} — Visa Catcher` : `${city.label} — Visa Catcher not read (${city.error ?? "error"})`);
+    const dates = own.filter((route) => route.status === "date");
+    const waits = own.filter((route) => route.status === "waitlist");
     if (dates.length === 0) lines.push("  No published appointment date.");
     for (const route of dates) lines.push(`  DATE  ${route.country} (${route.category}): ${route.earliestDate}`);
     for (const route of waits) lines.push(`  WAITLIST  ${route.country} (${route.category}) — not a booking`);
+    lines.push(`${city.label} — second board, not confirmed`);
+    const secondDates = second.filter((route) => route.status === "date");
+    const secondWaits = second.filter((route) => route.status === "waitlist");
+    if (second.length === 0) lines.push("  Second board not read.");
+    else if (secondDates.length === 0) lines.push("  No date listed.");
+    for (const route of secondDates) lines.push(`  UNCONFIRMED  ${route.country} (${route.category}): ${route.earliestDate}`);
+    for (const route of secondWaits) lines.push(`  WAITLIST  ${route.country} (${route.category}) — not a booking`);
     lines.push("");
   }
-  lines.push("A date here is not a visa. Book only on the official centre site.");
+  if (snapshot.notes.length > 0) {
+    for (const note of snapshot.notes) lines.push(note);
+    lines.push("");
+  }
+  lines.push("A date here is not a visa. A second-board date is not confirmed. Book only on the official centre site.");
   return lines.join("\n");
 }
