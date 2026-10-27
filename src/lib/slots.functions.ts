@@ -63,7 +63,7 @@ async function fetchSecond(city: CityId): Promise<{ routes: ReturnType<typeof pa
   }
 }
 
-export const loadSlots = createServerFn({ method: "GET" }).handler(async (): Promise<SlotSnapshot> => {
+export async function readSlots(): Promise<SlotSnapshot> {
   if (cache && Date.now() - cache.at < CACHE_MS) return cache.data;
   const [cities, second] = await Promise.all([
     Promise.all(CITIES.map((city) => fetchCity(city))),
@@ -78,4 +78,8 @@ export const loadSlots = createServerFn({ method: "GET" }).handler(async (): Pro
     cache = { at: Date.now(), data };
   }
   return data;
+}
+
+export const loadSlots = createServerFn({ method: "GET" }).handler(async (): Promise<SlotSnapshot> => {
+  return readSlots();
 });

@@ -1,13 +1,15 @@
 @import "tailwindcss";
 
 @theme {
-  --color-bg: #0c1f18;
-  --color-surface: #143028;
-  --color-fg: #f3efe6;
-  --color-muted: #b7c4bb;
-  --color-copper: #d08a45;
+  --color-bg: #f5f6f5;
+  --color-surface: #ffffff;
+  --color-fg: #1a211e;
+  --color-muted: #5c6761;
+  --color-line: #e2e6e3;
+  --color-brand: #16382c;
+  --color-copper: #8a5a34;
   --font-sans: "Outfit", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Fraunces", ui-serif, Georgia, serif;
+  --font-display: "Outfit", ui-sans-serif, system-ui, sans-serif;
 }
 
 @layer base {

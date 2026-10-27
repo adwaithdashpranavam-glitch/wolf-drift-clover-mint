@@ -4,18 +4,21 @@ import {
   Bell,
   BellOff,
   CalendarCheck,
-  CalendarX,
-  Clock,
   Copy,
   ExternalLink,
   MapPin,
   RefreshCw,
+  Scale,
 } from "lucide-react";
 import { loadSlots } from "@/lib/slots.functions";
+import { sendSlotsToTelegram } from "@/lib/telegram.functions";
 import {
   clientBrief,
   diffRoutes,
+  findCitySplits,
+  findClashes,
   routeKey,
+  tripFit,
   OFFICIAL_CENTRES,
   type BoardChange,
   type CityId,
@@ -31,11 +34,12 @@ export const Route = createFileRoute("/")({
 
 type CityFilter = "all" | CityId;
 type StatusFilter = "actionable" | "watched" | SlotStatus | "all";
-type AppTab = "board" | "alerts" | "centres";
+type AppTab = "board" | "radar" | "alerts" | "centres";
 
 const ALERT_KEY = "eshaare-slot-alert";
 const WATCH_KEY = "eshaare-slot-watch";
 const LOG_KEY = "eshaare-slot-log";
+const WINDOW_KEY = "eshaare-slot-window";
 
 type AlertEntry = {
   at: string;
@@ -64,14 +68,6 @@ function formatStamp(iso: string): string {
     second: "2-digit",
     hourCycle: "h23",
   }).format(new Date(iso));
-}
-
-function statusLabel(route: SlotRoute): string {
-  if (route.source === "second-board" && route.status === "date") return "Unconfirmed date";
-  if (route.status === "date") return "Date published";
-  if (route.status === "waitlist") return "Waitlist only";
-  if (route.status === "unpublished") return "Date not on free board";
-  return "No date";
 }
 
 function actionCopy(route: SlotRoute): string {
@@ -107,6 +103,11 @@ function Home() {
   const [alertLog, setAlertLog] = useState<AlertEntry[]>([]);
   const [changes, setChanges] = useState<BoardChange[]>([]);
   const [copied, setCopied] = useState(false);
+  const [botToken, setBotToken] = useState("");
+  const [telegramNote, setTelegramNote] = useState<string | null>(null);
+  const [telegramBusy, setTelegramBusy] = useState(false);
+  const [tripFrom, setTripFrom] = useState("");
+  const [tripTo, setTripTo] = useState("");
   const [age, setAge] = useState("just now");
   const [seenDates, setSeenDates] = useState<Set<string>>(() => new Set());
   const [notifyNote, setNotifyNote] = useState<string | null>(null);
@@ -117,6 +118,12 @@ function Home() {
     setWatched(new Set(readList(WATCH_KEY)));
     setAlertLog(readLog());
     setSeenDates(new Set(dateKeys(initial)));
+    const savedWindow = window.localStorage.getItem(WINDOW_KEY) ?? "";
+    const [from, to] = savedWindow.split("|");
+    if (from && to) {
+      setTripFrom(from);
+      setTripTo(to);
+    }
   }, [initial]);
 
   const alertRef = useRef(alertOn);
@@ -263,6 +270,12 @@ function Home() {
   const confirmedDates = dated.filter((route) => route.source === "visa-catcher");
   const secondDates = dated.filter((route) => route.source === "second-board");
   const failed = snapshot.cities.filter((board) => !board.ok);
+  const allRoutes = snapshot.cities.flatMap((board) => board.routes);
+  const clashes = findClashes(allRoutes);
+  const splits = findCitySplits(allRoutes);
+  const tripDates = allRoutes.filter(
+    (route) => route.status === "date" && route.earliestDate && tripFit(route.earliestDate, tripFrom, tripTo) === "inside",
+  );
 
   useEffect(() => {
     document.title = confirmedDates.length
@@ -274,17 +287,17 @@ function Home() {
 
   return (
     <div className="min-h-screen bg-bg">
-      <header className="sticky top-0 z-10 border-b border-copper/30 bg-bg px-4 py-3">
+      <header className="sticky top-0 z-10 border-b border-line bg-surface px-4 py-3">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-3">
           <div>
-            <p className="font-display text-xl font-semibold tracking-tight text-fg">Eshaare Slots</p>
-            <h1 className="text-sm font-medium text-muted">Dubai and Abu Dhabi · updated {age}</h1>
+            <p className="text-lg font-semibold tracking-tight text-fg">Eshaare Slots</p>
+            <h1 className="text-sm font-medium text-muted">Live check · Dubai and Abu Dhabi · {age}</h1>
           </div>
           <button
             type="button"
             onClick={() => void refresh(true)}
             disabled={refreshing}
-            className="inline-flex min-h-11 items-center gap-2 rounded-full bg-copper px-4 text-sm font-semibold text-bg disabled:opacity-60"
+            className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-brand px-4 text-sm font-semibold text-white disabled:opacity-60"
           >
             <RefreshCw className={refreshing ? "size-4 animate-spin" : "size-4"} />
             Refresh
@@ -293,100 +306,37 @@ function Home() {
       </header>
       <main className="mx-auto max-w-5xl px-4 pt-4 pb-28">
 
-      <p className="mt-4 flex items-start gap-2 text-sm text-muted">
-        <Clock className="mt-0.5 size-4 shrink-0 text-copper" />
-        <span>
-          Read at {formatStamp(snapshot.fetchedAt)} GST ({age}) from Visa Catcher and a second public tourism board. This page checks again every 30 seconds. A second-board date is not confirmed. If a board and the centre disagree, the centre site wins.
-        </span>
+      {tab === "board" && (
+      <>
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-surface px-3 py-2 text-sm">
+        <p className="flex items-center gap-2 text-fg">
+          <span className="size-2 rounded-full bg-brand" aria-hidden />
+          {refreshing ? "Checking public boards" : `Last read ${formatStamp(snapshot.fetchedAt)} GST`}
+        </p>
+        <p className="text-muted">
+          {confirmedDates.length} published · {secondDates.length} unconfirmed · {waitlisted.length} waitlist
+        </p>
+      </div>
+      <p className="mt-2 text-sm text-muted">
+        Two public boards, rechecked every 30 seconds. A second-board date is not confirmed. The centre calendar wins.
       </p>
       {notifyNote ? <p className="mt-3 text-sm text-muted">{notifyNote}</p> : null}
 
       {failed.length > 0 ? (
-        <p className="mt-4 rounded-2xl border border-copper/40 bg-surface px-4 py-3 text-sm text-fg">
+        <p className="mt-4 rounded-xl border border-line bg-surface px-4 py-3 text-sm text-fg">
           {failed.map((board) => `${board.label}: ${board.error}`).join(" ")} Previous dates were not invented.
         </p>
       ) : null}
       {snapshot.notes.length > 0 ? (
-        <p className="mt-4 rounded-2xl border border-copper/40 bg-surface px-4 py-3 text-sm text-fg">
+        <p className="mt-4 rounded-xl border border-line bg-surface px-4 py-3 text-sm text-fg">
           {snapshot.notes.join(" ")} No dates were filled in for a board that failed.
         </p>
       ) : null}
       {refreshError ? (
-        <p className="mt-4 rounded-2xl border border-copper/40 bg-surface px-4 py-3 text-sm text-fg">{refreshError}</p>
+        <p className="mt-4 rounded-xl border border-line bg-surface px-4 py-3 text-sm text-fg">{refreshError}</p>
       ) : null}
 
-      {tab === "board" && (
-      <>
-      <section className="mt-6 grid gap-3 sm:grid-cols-3">
-        <Stat
-          icon={<CalendarCheck className="size-5 text-bg" />}
-          tone="solid"
-          label="Dates published"
-          value={String(confirmedDates.length)}
-          note={
-            confirmedDates.length === 0
-              ? secondDates.length
-                ? `${secondDates.length} unconfirmed on the second board`
-                : "None right now"
-              : confirmedDates.map((route) => `${route.cityLabel} → ${route.country}`).join(", ")
-          }
-        />
-        <Stat
-          icon={<Clock className="size-5 text-copper" />}
-          label="Waitlist only"
-          value={String(waitlisted.length)}
-          note="No appointment date"
-        />
-        <Stat
-          icon={<MapPin className="size-5 text-copper" />}
-          label="Centres"
-          value="2"
-          note={`${watched.size} watched. Sharjah and Ajman have no public board.`}
-        />
-      </section>
-
-      {confirmedDates.length === 0 ? (
-        <p className="mt-6 rounded-2xl bg-surface px-4 py-4 text-sm text-fg">
-          Visa Catcher has no published date for Dubai or Abu Dhabi. Do not quote a date from that board.
-        </p>
-      ) : (
-        <ul className="mt-6 grid gap-3">
-          {confirmedDates.map((route) => (
-            <li key={routeKey(route)}>
-              <RouteCard
-                route={route}
-                featured
-                watched={watched.has(routeKey(route))}
-                onWatch={() => toggleWatch(routeKey(route))}
-              />
-            </li>
-          ))}
-        </ul>
-      )}
-
-      <section className="mt-6">
-        <h2 className="font-display text-xl font-semibold">Second board — not confirmed</h2>
-        <p className="mt-2 text-sm text-muted">
-          Tourism dates from schengenappointments.com. These are leads. Open the official calendar before telling a client.
-        </p>
-        {secondDates.length === 0 ? (
-          <p className="mt-3 text-sm text-muted">No tourism date listed on the second board.</p>
-        ) : (
-          <ul className="mt-3 grid gap-3">
-            {secondDates.map((route) => (
-              <li key={routeKey(route)}>
-                <RouteCard
-                  route={route}
-                  watched={watched.has(routeKey(route))}
-                  onWatch={() => toggleWatch(routeKey(route))}
-                />
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      <div className="mt-8 flex flex-col gap-3">
+      <div className="mt-4 flex flex-col gap-3">
         <div className="flex flex-wrap gap-2">
           <Filter active={city === "all"} onClick={() => setCity("all")}>
             Both cities
@@ -427,36 +377,146 @@ function Home() {
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Germany, tourist, Switzerland"
-            className="mt-1 min-h-11 w-full rounded-xl border border-copper/30 bg-surface px-3 text-fg outline-none placeholder:text-muted"
+            className="mt-1 min-h-11 w-full rounded-lg border border-line bg-surface px-3 text-fg outline-none placeholder:text-muted"
           />
         </label>
       </div>
 
-      <ul className="mt-4 grid gap-3">
-        {routes
-          .filter((route) => route.status !== "date")
-          .map((route) => (
-            <li key={routeKey(route)}>
-              <RouteCard
-                route={route}
-                watched={watched.has(routeKey(route))}
-                onWatch={() => toggleWatch(routeKey(route))}
-              />
-            </li>
-          ))}
-      </ul>
-      {routes.filter((route) => route.status !== "date").length === 0 && status !== "date" && status !== "actionable" ? (
-        <p className="mt-4 flex items-center gap-2 text-sm text-muted">
-          <CalendarX className="size-4" />
-          Nothing in this filter.
-        </p>
-      ) : null}
+      <div className="mt-4 overflow-x-auto rounded-xl border border-line bg-surface">
+        <table className="w-full min-w-[760px] border-collapse text-left text-sm">
+          <thead className="border-b border-line text-xs font-medium uppercase tracking-wide text-muted">
+            <tr>
+              <th className="px-3 py-2 font-medium">Status</th>
+              <th className="px-3 py-2 font-medium">City</th>
+              <th className="px-3 py-2 font-medium">Country</th>
+              <th className="px-3 py-2 font-medium">Category</th>
+              <th className="px-3 py-2 font-medium">Earliest</th>
+              <th className="px-3 py-2 font-medium">Source</th>
+              <th className="px-3 py-2 font-medium"> </th>
+            </tr>
+          </thead>
+          <tbody>
+            {routes.map((route) => (
+              <tr key={routeKey(route)} className="border-b border-line last:border-0" title={actionCopy(route)}>
+                <td className="px-3 py-2"><StatusPill route={route} /></td>
+                <td className="px-3 py-2">{route.cityLabel}</td>
+                <td className="px-3 py-2 font-medium">{route.country}</td>
+                <td className="px-3 py-2">{route.category}</td>
+                <td className="px-3 py-2 font-medium">{route.earliestDate ?? "—"}</td>
+                <td className="px-3 py-2 text-muted">
+                  {route.source === "visa-catcher" ? "Visa Catcher" : "Second board"}
+                  <span className="block text-xs">{route.sourceChecked}</span>
+                </td>
+                <td className="px-3 py-2">
+                  <div className="flex justify-end gap-2">
+                    <button type="button" onClick={() => toggleWatch(routeKey(route))} className="min-h-9 rounded-lg border border-line px-3 text-xs font-medium">
+                      {watched.has(routeKey(route)) ? "Watching" : "Watch"}
+                    </button>
+                    {route.portalUrl ? (
+                      <a href={route.portalUrl} target="_blank" rel="noreferrer" className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-line px-3 text-xs font-medium">
+                        Official
+                        <ExternalLink className="size-3.5" />
+                      </a>
+                    ) : null}
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {routes.length === 0 ? <p className="px-3 py-4 text-sm text-muted">Nothing in this check.</p> : null}
+      </div>
 
-      <footer className="mt-10 border-t border-copper/30 pt-4 text-sm text-muted">
-        Each row is one category the public board publishes. An empty date is for that category only. Spain is not on
-        these city pages. Eshaare does not issue visas and does not guarantee a slot.
+      <footer className="mt-6 text-sm text-muted">
+        One row is one category. An empty date is for that category only. Spain is not on these city pages. This check does not book and does not guarantee a slot.
       </footer>
       </>
+      )}
+
+      {tab === "radar" && (
+      <section>
+        <h2 className="font-display text-xl font-semibold">Where the boards disagree</h2>
+        <p className="mt-2 text-sm text-muted">
+          Tourism rows only. If Visa Catcher and the second board do not match, do not quote either date. Open the official calendar.
+        </p>
+        {clashes.length === 0 ? (
+          <p className="mt-3 text-sm text-muted">No disagreement on the tourism rows both boards list.</p>
+        ) : (
+          <ul className="mt-3 grid gap-2">
+            {clashes.map((clash) => (
+              <li key={`${clash.city}:${clash.country}`} className="rounded-xl border border-line bg-surface px-4 py-3 text-sm text-fg">
+                <p className="font-medium">{clash.city} → {clash.country}</p>
+                <p className="text-muted">Visa Catcher: {clash.primary}. Second board: {clash.second}.</p>
+              </li>
+            ))}
+          </ul>
+        )}
+        <h2 className="mt-8 font-display text-xl font-semibold">Open in one city only</h2>
+        <p className="mt-2 text-sm text-muted">
+          A published Visa Catcher date in Dubai or Abu Dhabi, with no published date for the same category in the other city.
+        </p>
+        {splits.length === 0 ? (
+          <p className="mt-3 text-sm text-muted">Neither city is open while the other is shut.</p>
+        ) : (
+          <ul className="mt-3 grid gap-2">
+            {splits.map((split) => (
+              <li key={`${split.country}:${split.category}`} className="rounded-xl border border-line bg-surface px-4 py-3 text-sm text-fg">
+                <p className="font-medium">{split.country} · {split.category}</p>
+                <p className="text-muted">{split.date} in {split.openCity}. Nothing published in {split.closedCity}.</p>
+              </li>
+            ))}
+          </ul>
+        )}
+        <h2 className="mt-8 font-display text-xl font-semibold">Trip window</h2>
+        <p className="mt-2 text-sm text-muted">
+          Shows published dates that fall inside the months a client can travel. A date inside the window is still not a booking.
+        </p>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <label className="text-sm text-muted">
+            From
+            <input
+              type="month"
+              value={tripFrom}
+              onChange={(event) => {
+                setTripFrom(event.target.value);
+                window.localStorage.setItem(WINDOW_KEY, `${event.target.value}|${tripTo}`);
+              }}
+              className="mt-1 min-h-11 w-full rounded-xl border border-line bg-surface px-3 text-fg"
+            />
+          </label>
+          <label className="text-sm text-muted">
+            To
+            <input
+              type="month"
+              value={tripTo}
+              onChange={(event) => {
+                setTripTo(event.target.value);
+                window.localStorage.setItem(WINDOW_KEY, `${tripFrom}|${event.target.value}`);
+              }}
+              className="mt-1 min-h-11 w-full rounded-xl border border-line bg-surface px-3 text-fg"
+            />
+          </label>
+        </div>
+        {tripFrom && tripTo ? (
+          tripDates.length === 0 ? (
+            <p className="mt-3 text-sm text-muted">No published date falls inside that window.</p>
+          ) : (
+            <ul className="mt-3 grid gap-2">
+              {tripDates.map((route) => (
+                <li key={routeKey(route)} className="rounded-xl border border-line bg-surface px-4 py-3 text-sm text-fg">
+                  <p className="font-medium">{route.cityLabel} → {route.country}</p>
+                  <p className="text-muted">
+                    {route.earliestDate} · {route.category}
+                    {route.source === "second-board" ? " · unconfirmed" : ""}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          )
+        ) : (
+          <p className="mt-3 text-sm text-muted">Set both months.</p>
+        )}
+      </section>
       )}
 
       {tab === "alerts" && (
@@ -465,26 +525,66 @@ function Home() {
           <button
             type="button"
             onClick={() => void toggleAlerts()}
-            className="inline-flex min-h-11 items-center gap-2 rounded-full border border-copper/40 px-4 text-sm font-medium text-fg"
+            className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-line px-4 text-sm font-medium text-fg"
           >
-            {alertOn ? <Bell className="size-4 text-copper" /> : <BellOff className="size-4 text-muted" />}
+            {alertOn ? <Bell className="size-4 text-brand" /> : <BellOff className="size-4 text-muted" />}
             {alertOn ? "Alerts on" : "Alerts off"}
           </button>
           <button
             type="button"
             onClick={testAlert}
-            className="inline-flex min-h-11 items-center gap-2 rounded-full border border-copper/40 px-4 text-sm font-medium text-fg"
+            className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-line px-4 text-sm font-medium text-fg"
           >
             Test alert
           </button>
           <button
             type="button"
             onClick={() => void copyBrief()}
-            className="inline-flex min-h-11 items-center gap-2 rounded-full border border-copper/40 px-4 text-sm font-medium text-fg"
+            className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-line px-4 text-sm font-medium text-fg"
           >
             <Copy className="size-4" />
             {copied ? "Copied" : "Copy brief"}
           </button>
+        </div>
+        <div className="mt-6 rounded-xl border border-line bg-surface px-4 py-4">
+          <h2 className="font-display text-xl font-semibold">Telegram</h2>
+          <p className="mt-2 text-sm text-muted">
+            Sends the board to @Eshjarvisbot. The bot then has buttons for a fresh check, what changed, one city, disagreements, and your trip window. In the bot, set the window with /window 2026-11 2027-02. This does not book a slot.
+          </p>
+          <label className="mt-3 block text-sm text-muted">
+            Bot token from BotFather
+            <input
+              type="password"
+              autoComplete="off"
+              value={botToken}
+              onChange={(event) => setBotToken(event.target.value)}
+              className="mt-1 min-h-11 w-full rounded-xl border border-line bg-bg px-3 text-fg outline-none"
+            />
+          </label>
+          <button
+            type="button"
+            disabled={telegramBusy || botToken.trim().length < 20}
+            onClick={() => {
+              setTelegramBusy(true);
+              setTelegramNote(null);
+              void sendSlotsToTelegram({ data: { token: botToken.trim() } })
+                .then((result) =>
+                  setTelegramNote(
+                    result.button
+                      ? `Sent to ${result.chat}. Use the Check slots button in the bot.`
+                      : `Sent to ${result.chat}. The button answers after you publish this app on its public address.`,
+                  ),
+                )
+                .catch((reason: unknown) =>
+                  setTelegramNote(reason instanceof Error ? reason.message : "Could not reach Telegram."),
+                )
+                .finally(() => setTelegramBusy(false));
+            }}
+            className="mt-3 min-h-11 rounded-lg bg-brand px-4 text-sm font-semibold text-white disabled:opacity-60"
+          >
+            {telegramBusy ? "Sending…" : "Send current slots"}
+          </button>
+          {telegramNote ? <p className="mt-3 text-sm text-fg">{telegramNote}</p> : null}
         </div>
         <h2 className="mt-6 font-display text-xl font-semibold">Changes since last refresh</h2>
         {changes.length === 0 ? (
@@ -492,7 +592,7 @@ function Home() {
         ) : (
           <ul className="mt-2 grid gap-2">
             {changes.map((change) => (
-              <li key={change.key} className="rounded-2xl bg-surface px-4 py-3 text-sm text-fg">
+              <li key={change.key} className="rounded-xl border border-line bg-surface px-4 py-3 text-sm text-fg">
                 {change.city} → {change.country} ({change.category}): {change.from} → {change.to}
                 {change.earliestDate ? ` · ${change.earliestDate}` : ""}
               </li>
@@ -509,7 +609,7 @@ function Home() {
         ) : (
           <ul className="mt-3 grid gap-2">
             {alertLog.map((entry) => (
-              <li key={`${entry.at}:${entry.city}:${entry.country}:${entry.date}`} className="rounded-2xl bg-surface px-4 py-3 text-sm text-fg">
+              <li key={`${entry.at}:${entry.city}:${entry.country}:${entry.date}`} className="rounded-xl border border-line bg-surface px-4 py-3 text-sm text-fg">
                 <p className="font-medium">
                   {entry.city} → {entry.country}
                 </p>
@@ -517,7 +617,7 @@ function Home() {
                   {entry.date} · {entry.category} · {formatStamp(entry.at)} GST
                 </p>
                 {entry.portal ? (
-                  <a href={entry.portal} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 text-copper">
+                  <a href={entry.portal} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 text-brand">
                     Open official site
                     <ExternalLink className="size-3.5" />
                   </a>
@@ -545,10 +645,10 @@ function Home() {
                     href={centre.href}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex min-h-11 items-center gap-2 rounded-full border border-copper/30 px-4 text-sm font-medium text-fg"
+                    className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-line px-4 text-sm font-medium text-fg"
                   >
                     {centre.country}
-                    <ExternalLink className="size-3.5 text-copper" />
+                    <ExternalLink className="size-3.5 text-brand" />
                   </a>
                 </li>
               ))}
@@ -558,9 +658,10 @@ function Home() {
       </section>
       )}
       </main>
-      <nav className="fixed inset-x-0 bottom-0 z-10 border-t border-copper/30 bg-bg px-2 py-2">
-        <div className="mx-auto grid max-w-5xl grid-cols-3 gap-2">
+      <nav className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-surface px-2 py-2">
+        <div className="mx-auto grid max-w-5xl grid-cols-4 gap-1">
           <TabButton active={tab === "board"} onClick={() => setTab("board")} icon={<CalendarCheck className="size-4" />} label="Slots" />
+          <TabButton active={tab === "radar"} onClick={() => setTab("radar")} icon={<Scale className="size-4" />} label="Radar" />
           <TabButton active={tab === "alerts"} onClick={() => setTab("alerts")} icon={alertOn ? <Bell className="size-4" /> : <BellOff className="size-4" />} label="Alerts" />
           <TabButton active={tab === "centres"} onClick={() => setTab("centres")} icon={<MapPin className="size-4" />} label="Centres" />
         </div>
@@ -644,30 +745,12 @@ function chime() {
   oscillator.onended = () => void audio.close();
 }
 
-function Stat({
-  icon,
-  label,
-  value,
-  note,
-  tone,
-}: {
-  icon: ReactNode;
-  label: string;
-  value: string;
-  note: string;
-  tone?: "solid";
-}) {
-  const solid = tone === "solid";
-  return (
-    <article className={solid ? "rounded-2xl bg-copper px-4 py-4 text-bg" : "rounded-2xl bg-surface px-4 py-4 text-fg"}>
-      <div className="flex items-center justify-between gap-3">
-        <p className={solid ? "text-sm font-medium" : "text-sm font-medium text-muted"}>{label}</p>
-        {icon}
-      </div>
-      <p className="mt-2 font-display text-4xl font-semibold leading-none">{value}</p>
-      <p className={solid ? "mt-2 text-sm" : "mt-2 text-sm text-muted"}>{note}</p>
-    </article>
-  );
+function StatusPill({ route }: { route: SlotRoute }) {
+  const unconfirmed = route.source === "second-board" && route.status === "date";
+  const open = route.status === "date" && !unconfirmed;
+  const label = unconfirmed ? "Unconfirmed" : route.status === "date" ? "Open" : route.status === "waitlist" ? "Waitlist" : route.status === "unpublished" ? "Not listed" : "No date";
+  const tone = open ? "bg-brand/10 text-brand" : unconfirmed ? "bg-copper/15 text-copper" : "bg-bg text-muted";
+  return <span className={`inline-flex rounded-md px-2 py-1 text-xs font-semibold ${tone}`}>{label}</span>;
 }
 
 function TabButton({
@@ -687,8 +770,8 @@ function TabButton({
       onClick={onClick}
       className={
         active
-          ? "inline-flex min-h-11 flex-col items-center justify-center gap-1 rounded-2xl bg-copper text-sm font-semibold text-bg"
-          : "inline-flex min-h-11 flex-col items-center justify-center gap-1 rounded-2xl text-sm font-medium text-muted"
+          ? "inline-flex min-h-11 flex-col items-center justify-center gap-1 rounded-xl bg-brand text-sm font-semibold text-white"
+          : "inline-flex min-h-11 flex-col items-center justify-center gap-1 rounded-xl text-sm font-medium text-muted"
       }
     >
       {icon}
@@ -712,82 +795,11 @@ function Filter({
       onClick={onClick}
       className={
         active
-          ? "min-h-11 rounded-full bg-copper px-4 text-sm font-semibold text-bg"
-          : "min-h-11 rounded-full border border-copper/30 px-4 text-sm font-medium text-fg"
+          ? "min-h-11 rounded-lg bg-brand px-4 text-sm font-semibold text-white"
+          : "min-h-11 rounded-lg border border-line px-4 text-sm font-medium text-fg"
       }
     >
       {children}
     </button>
-  );
-}
-
-function RouteCard({
-  route,
-  featured = false,
-  watched,
-  onWatch,
-}: {
-  route: SlotRoute;
-  featured?: boolean;
-  watched: boolean;
-  onWatch: () => void;
-}) {
-  return (
-    <article className={featured ? "rounded-2xl bg-copper px-4 py-4 text-bg" : "rounded-2xl bg-surface px-4 py-4 text-fg"}>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className={featured ? "text-sm font-medium" : "text-sm font-medium text-muted"}>
-            {route.cityLabel} · {route.centre}
-          </p>
-          <h2 className="font-display text-2xl font-semibold leading-tight">{route.country}</h2>
-          <p className={featured ? "text-sm" : "text-sm text-muted"}>Category: {route.category}</p>
-        </div>
-        <p
-          className={
-            featured
-              ? "rounded-full bg-bg px-3 py-1 text-sm font-semibold text-copper"
-              : "rounded-full border border-copper/40 px-3 py-1 text-sm font-semibold text-copper"
-          }
-        >
-          {statusLabel(route)}
-        </p>
-      </div>
-      <p className="mt-4 font-display text-3xl font-semibold leading-tight">
-        {route.earliestDate ?? "No appointment date"}
-      </p>
-      <p className={featured ? "mt-2 text-sm" : "mt-2 text-sm text-muted"}>{actionCopy(route)}</p>
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-        <p className={featured ? "text-sm" : "text-sm text-muted"}>Source checked {route.sourceChecked}</p>
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={onWatch}
-            className={
-              featured
-                ? "inline-flex min-h-11 items-center gap-2 rounded-full bg-bg px-4 text-sm font-semibold text-copper"
-                : "inline-flex min-h-11 items-center gap-2 rounded-full border border-copper/40 px-4 text-sm font-semibold text-fg"
-            }
-          >
-            <Bell className="size-4" />
-            {watched ? "Watching" : "Watch"}
-          </button>
-          {route.portalUrl ? (
-            <a
-              href={route.portalUrl}
-              target="_blank"
-              rel="noreferrer"
-              className={
-                featured
-                  ? "inline-flex min-h-11 items-center gap-2 rounded-full bg-bg px-4 text-sm font-semibold text-copper"
-                  : "inline-flex min-h-11 items-center gap-2 rounded-full border border-copper/40 px-4 text-sm font-semibold text-fg"
-              }
-            >
-              Open official site
-              <ExternalLink className="size-4" />
-            </a>
-          ) : null}
-        </div>
-      </div>
-    </article>
   );
 }
