@@ -1,7 +1,18 @@
-import { r as createServerFn } from "./ssr.mjs";
-import { t as createServerRpc } from "./createServerRpc-CcvdN_gc.mjs";
-import { a as parseCityBoard, o as parseSecondBoard, t as CITY_LABEL } from "./slots-TEyI2Ydt.mjs";
-//#region node_modules/.nitro/vite/services/ssr/assets/slots.functions-Djhg5dGc.js
+import { n as TSS_SERVER_FUNCTION, r as getServerFnById, t as createServerFn } from "./ssr.mjs";
+import { d as parseCityBoard, f as parseSecondBoard, t as CITY_LABEL } from "./slots-DmqLNzgY.mjs";
+//#region node_modules/.nitro/vite/services/ssr/assets/slots.functions-BW7PWqeu.js
+var createSsrRpc = (functionId) => {
+	const url = "/_serverFn/" + functionId;
+	const serverFnMeta = { id: functionId };
+	const fn = async (...args) => {
+		return (await getServerFnById(functionId, { origin: "server" }))(...args);
+	};
+	return Object.assign(fn, {
+		url,
+		serverFnMeta,
+		[TSS_SERVER_FUNCTION]: true
+	});
+};
 var CITIES = ["dubai", "abu-dhabi"];
 var CACHE_MS = 3e4;
 var cache = null;
@@ -77,12 +88,7 @@ async function fetchSecond(city) {
 		};
 	}
 }
-var loadSlots_createServerFn_handler = createServerRpc({
-	id: "b0a83da1a609be103df18f1985ceb0b2e4a0ec68db95cf8f897f47b193637993",
-	name: "loadSlots",
-	filename: "src/lib/slots.functions.ts"
-}, (opts) => loadSlots.__executeServer(opts));
-var loadSlots = createServerFn({ method: "GET" }).handler(loadSlots_createServerFn_handler, async () => {
+async function readSlots() {
 	if (cache && Date.now() - cache.at < CACHE_MS) return cache.data;
 	const [cities, second] = await Promise.all([Promise.all(CITIES.map((city) => fetchCity(city))), Promise.all(CITIES.map((city) => fetchSecond(city)))]);
 	const notes = second.flatMap((board) => board.note ? [board.note] : []);
@@ -99,6 +105,7 @@ var loadSlots = createServerFn({ method: "GET" }).handler(loadSlots_createServer
 		data
 	};
 	return data;
-});
+}
+var loadSlots = createServerFn({ method: "GET" }).handler(createSsrRpc("b0a83da1a609be103df18f1985ceb0b2e4a0ec68db95cf8f897f47b193637993"));
 //#endregion
-export { loadSlots_createServerFn_handler };
+export { loadSlots as n, readSlots as r, createSsrRpc as t };

@@ -1,26 +1,21 @@
 import { o as __toESM } from "../_runtime.mjs";
-import { S as require_jsx_runtime, Y as require_react, _ as createFileRoute, d as Scripts, f as HeadContent, g as lazyRouteComponent, h as Outlet, m as createRouter, v as createRootRoute, x as useRouter } from "../_libs/@tanstack/react-router+[...].mjs";
-import { a as getServerFnById, i as TSS_SERVER_FUNCTION, r as createServerFn, s as __exportAll } from "./ssr.mjs";
-import { L as string, N as number, P as object, R as union, j as literal } from "../_libs/@better-auth/core+[...].mjs";
-import { n as auth } from "./server-B-nBDUk2.mjs";
+import { _ as createFileRoute, b as require_jsx_runtime, d as Scripts, f as HeadContent, g as lazyRouteComponent, h as Outlet, m as createRouter, q as require_react, v as createRootRoute, y as useRouter } from "../_libs/@tanstack/react-router+[...].mjs";
+import { n as loadSlots } from "./slots.functions-BW7PWqeu.mjs";
 import { t as TriangleAlert } from "../_libs/lucide-react.mjs";
-//#region node_modules/.nitro/vite/services/ssr/assets/createSsrRpc-B2Izd0c7.js
-var createSsrRpc = (functionId) => {
-	const url = "/_serverFn/" + functionId;
-	const serverFnMeta = { id: functionId };
-	const fn = async (...args) => {
-		return (await getServerFnById(functionId, { origin: "server" }))(...args);
-	};
-	return Object.assign(fn, {
-		url,
-		serverFnMeta,
-		[TSS_SERVER_FUNCTION]: true
-	});
-};
-//#endregion
-//#region node_modules/.nitro/vite/services/ssr/assets/router-B6fhyLpv.js
+import { a as union, i as string, n as number, r as object, t as literal } from "../_libs/zod.mjs";
+//#region node_modules/.nitro/vite/services/ssr/assets/router-D2Bp_SzM.js
 var import_react = /* @__PURE__ */ __toESM(require_react());
 var import_jsx_runtime = require_jsx_runtime();
+var __defProp = Object.defineProperty;
+var __exportAll = (all, no_symbols) => {
+	let target = {};
+	for (var name in all) __defProp(target, name, {
+		get: all[name],
+		enumerable: true
+	});
+	if (!no_symbols) __defProp(target, Symbol.toStringTag, { value: "Module" });
+	return target;
+};
 var FALLBACK_MESSAGE = "An unexpected error occurred. Try reloading the page.";
 function errorMessage(error) {
 	if (error instanceof Error && error.message) return error.message;
@@ -312,9 +307,9 @@ function PreviewHostBridge() {
 	}, [router]);
 	return null;
 }
-var styles_default = "/assets/styles-B_PwEJ8G.css";
-var APP_NAME = "Eshaare slot monitor";
-var Route$4 = createRootRoute({
+var styles_default = "/assets/styles-BT1DqXkm.css";
+var APP_NAME = "Eshaare Slots";
+var Route$2 = createRootRoute({
 	head: () => ({
 		meta: [
 			{ charSet: "utf-8" },
@@ -325,7 +320,7 @@ var Route$4 = createRootRoute({
 			{ title: APP_NAME },
 			{
 				name: "theme-color",
-				content: "#0c1f18"
+				content: "#f5f6f5"
 			}
 		],
 		links: [
@@ -371,43 +366,28 @@ var Route$4 = createRootRoute({
 		] })]
 	})
 });
-var loadSlots = createServerFn({ method: "GET" }).handler(createSsrRpc("b0a83da1a609be103df18f1985ceb0b2e4a0ec68db95cf8f897f47b193637993"));
-var $$splitComponentImporter$2 = () => import("./routes-CLwIkuFG.mjs");
-var Route$3 = createFileRoute("/")({
+var $$splitComponentImporter = () => import("./routes-kMiDBILF.mjs");
+var Route$1 = createFileRoute("/")({
 	loader: () => loadSlots(),
-	component: lazyRouteComponent($$splitComponentImporter$2, "component")
+	component: lazyRouteComponent($$splitComponentImporter, "component")
 });
-var $$splitComponentImporter$1 = () => import("./account-lAlQWwlZ.mjs");
-var Route$2 = createFileRoute("/account")({ component: lazyRouteComponent($$splitComponentImporter$1, "component") });
-var $$splitComponentImporter = () => import("./login-pSayGKoC.mjs");
-var Route$1 = createFileRoute("/login")({ component: lazyRouteComponent($$splitComponentImporter, "component") });
-var Route = createFileRoute("/api/auth/$")({ server: { handlers: {
-	GET: ({ request }) => auth.handler(request),
-	POST: ({ request }) => auth.handler(request)
-} } });
+var Route = createFileRoute("/api/telegram")({ server: { handlers: { POST: async ({ request }) => {
+	const { handleTelegramUpdate } = await import("./telegram.server-CkQWh_lS.mjs");
+	return handleTelegramUpdate(request);
+} } } });
 var rootRouteChildren = {
-	IndexRoute: Route$3.update({
+	IndexRoute: Route$1.update({
 		id: "/",
 		path: "/",
-		getParentRoute: () => Route$4
+		getParentRoute: () => Route$2
 	}),
-	AccountRoute: Route$2.update({
-		id: "/account",
-		path: "/account",
-		getParentRoute: () => Route$4
-	}),
-	LoginRoute: Route$1.update({
-		id: "/login",
-		path: "/login",
-		getParentRoute: () => Route$4
-	}),
-	ApiAuthSplatRoute: Route.update({
-		id: "/api/auth/$",
-		path: "/api/auth/$",
-		getParentRoute: () => Route$4
+	ApiTelegramRoute: Route.update({
+		id: "/api/telegram",
+		path: "/api/telegram",
+		getParentRoute: () => Route$2
 	})
 };
-var routeTree = Route$4._addFileChildren(rootRouteChildren)._addFileTypes();
+var routeTree = Route$2._addFileChildren(rootRouteChildren)._addFileTypes();
 var router_exports = /* @__PURE__ */ __exportAll({ getRouter: () => getRouter });
 function getRouter() {
 	return createRouter({
@@ -416,4 +396,4 @@ function getRouter() {
 	});
 }
 //#endregion
-export { createSsrRpc as i, Route$3 as n, loadSlots as r, router_exports as t };
+export { Route$1 as n, router_exports as t };

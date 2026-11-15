@@ -1,4 +1,4 @@
-//#region node_modules/.nitro/vite/services/ssr/assets/slots-TEyI2Ydt.js
+//#region node_modules/.nitro/vite/services/ssr/assets/slots-DmqLNzgY.js
 var CITY_LABEL = {
 	dubai: "Dubai",
 	"abu-dhabi": "Abu Dhabi"
@@ -337,5 +337,193 @@ function clientBrief(snapshot) {
 	lines.push("A date here is not a visa. A second-board date is not confirmed. Book only on the official centre site.");
 	return lines.join("\n");
 }
+var MONTH_INDEX = {
+	jan: 0,
+	feb: 1,
+	mar: 2,
+	apr: 3,
+	may: 4,
+	jun: 5,
+	jul: 6,
+	aug: 7,
+	sep: 8,
+	oct: 9,
+	nov: 10,
+	dec: 11
+};
+/** "12 Mar" as a UTC date. A date well in the past rolls to next year. */
+function parseBoardDate(label, now = /* @__PURE__ */ new Date()) {
+	const match = /^(\d{1,2})\s+([A-Za-z]{3})/.exec(label.trim());
+	if (!match) return null;
+	const day = Number(match[1]);
+	const month = MONTH_INDEX[match[2].toLowerCase()];
+	if (month == null || day < 1 || day > 31) return null;
+	const gst = new Date(now.toLocaleString("en-US", { timeZone: "Asia/Dubai" }));
+	let year = gst.getFullYear();
+	let candidate = new Date(Date.UTC(year, month, day));
+	const today = Date.UTC(gst.getFullYear(), gst.getMonth(), gst.getDate());
+	if (candidate.getTime() < today - 1728e6) {
+		year += 1;
+		candidate = new Date(Date.UTC(year, month, day));
+	}
+	return candidate;
+}
+function tripFit(label, from, to, now) {
+	if (!label || !/^\d{4}-\d{2}$/.test(from) || !/^\d{4}-\d{2}$/.test(to)) return null;
+	const date = parseBoardDate(label, now);
+	const start = monthStart(from);
+	const end = monthEnd(to);
+	if (!date || !start || !end || start > end) return null;
+	if (date < start) return "before";
+	if (date > end) return "after";
+	return "inside";
+}
+function monthStart(ym) {
+	const match = /^(\d{4})-(\d{2})$/.exec(ym);
+	if (!match) return null;
+	const month = Number(match[2]);
+	if (month < 1 || month > 12) return null;
+	return new Date(Date.UTC(Number(match[1]), month - 1, 1));
+}
+function monthEnd(ym) {
+	const start = monthStart(ym);
+	if (!start) return null;
+	return new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 0));
+}
+/** Tourism rows where Visa Catcher and the second board do not say the same thing. */
+function findClashes(routes) {
+	const clashes = [];
+	const leads = routes.filter((route) => route.source === "second-board");
+	for (const lead of leads) {
+		const primary = routes.find((route) => route.source === "visa-catcher" && route.city === lead.city && route.slug === lead.slug && /tour/i.test(route.category));
+		if (!primary) continue;
+		const left = routeSignal(primary);
+		const right = routeSignal(lead);
+		if (left === right) continue;
+		clashes.push({
+			city: primary.cityLabel,
+			country: primary.country,
+			primary: left,
+			second: right
+		});
+	}
+	return clashes.sort((a, b) => a.city.localeCompare(b.city) || a.country.localeCompare(b.country));
+}
+/** Same category has a published Visa Catcher date in one UAE city and not the other. */
+function findCitySplits(routes) {
+	const groups = /* @__PURE__ */ new Map();
+	for (const route of routes) {
+		if (route.source !== "visa-catcher") continue;
+		const key = `${route.slug}:${route.category.toLowerCase()}`;
+		groups.set(key, [...groups.get(key) ?? [], route]);
+	}
+	const splits = [];
+	for (const list of groups.values()) {
+		const dubai = list.find((route) => route.city === "dubai");
+		const abu = list.find((route) => route.city === "abu-dhabi");
+		if (!dubai || !abu) continue;
+		const dubaiDate = dubai.status === "date" ? dubai.earliestDate : null;
+		const abuDate = abu.status === "date" ? abu.earliestDate : null;
+		if (dubaiDate && !abuDate) splits.push({
+			country: dubai.country,
+			category: dubai.category,
+			openCity: "Dubai",
+			closedCity: "Abu Dhabi",
+			date: dubaiDate
+		});
+		if (abuDate && !dubaiDate) splits.push({
+			country: abu.country,
+			category: abu.category,
+			openCity: "Abu Dhabi",
+			closedCity: "Dubai",
+			date: abuDate
+		});
+	}
+	return splits.sort((a, b) => a.country.localeCompare(b.country) || a.category.localeCompare(b.category));
+}
+function memoryRows(snapshot) {
+	return snapshot.cities.flatMap((city) => city.routes.map((route) => ({
+		key: routeKey(route),
+		status: route.status,
+		earliestDate: route.earliestDate,
+		city: route.cityLabel,
+		country: route.country,
+		category: route.category,
+		source: route.source
+	})));
+}
+function diffMemory(previous, current) {
+	return diffRoutes(previous.map(memoryToRoute), current.map(memoryToRoute));
+}
+function memoryToRoute(row) {
+	return {
+		city: row.city === "Abu Dhabi" ? "abu-dhabi" : "dubai",
+		cityLabel: row.city,
+		country: row.country,
+		slug: row.key,
+		category: row.category,
+		status: row.status,
+		earliestDate: row.earliestDate,
+		sourceChecked: "",
+		lastSeen: null,
+		portalUrl: null,
+		centre: "Official centre",
+		source: row.source
+	};
+}
+function routeSignal(route) {
+	if (route.status === "date" && route.earliestDate) return route.earliestDate;
+	if (route.status === "waitlist") return "waitlist";
+	return "no date";
+}
+function changesText(changes) {
+	if (changes.length === 0) return "Nothing moved since the last reading.";
+	const lines = ["What changed since the last reading", ""];
+	for (const change of changes.slice(0, 40)) {
+		const source = change.key.startsWith("second-board:") ? "unconfirmed" : "Visa Catcher";
+		lines.push(`${change.city} → ${change.country} (${change.category}) · ${source}`);
+		lines.push(`  ${change.from} → ${change.to}${change.earliestDate ? ` · ${change.earliestDate}` : ""}`);
+	}
+	if (changes.length > 40) lines.push(`…and ${changes.length - 40} more`);
+	lines.push("", "A change on a public board is not a booking.");
+	return lines.join("\n");
+}
+function radarText(snapshot, from = "", to = "") {
+	const routes = snapshot.cities.flatMap((city) => city.routes);
+	const clashes = findClashes(routes);
+	const splits = findCitySplits(routes);
+	const lines = ["Radar — do not quote a date the boards do not agree on", ""];
+	lines.push(clashes.length === 0 ? "Boards agree on every tourism row they both list." : "Boards disagree:");
+	for (const clash of clashes.slice(0, 20)) lines.push(`  ${clash.city} → ${clash.country}: Visa Catcher ${clash.primary} · second board ${clash.second}`);
+	lines.push("");
+	lines.push(splits.length === 0 ? "No city is open while the other is shut." : "Open in one city only:");
+	for (const split of splits.slice(0, 20)) lines.push(`  ${split.country} (${split.category}): ${split.date} in ${split.openCity}, not in ${split.closedCity}`);
+	if (from && to) {
+		lines.push("", `Trip window ${from} to ${to}:`);
+		const inside = routes.filter((route) => route.status === "date" && route.earliestDate).filter((route) => tripFit(route.earliestDate, from, to) === "inside");
+		if (inside.length === 0) lines.push("  No published date falls inside that window.");
+		for (const route of inside.slice(0, 20)) {
+			const tag = route.source === "second-board" ? "unconfirmed" : "Visa Catcher";
+			lines.push(`  ${route.cityLabel} → ${route.country} (${route.category}): ${route.earliestDate} · ${tag}`);
+		}
+	} else lines.push("", "Set a trip window with /window 2026-11 2027-02");
+	lines.push("", "The centre calendar still wins.");
+	return lines.join("\n");
+}
+function cityText(snapshot, cityId) {
+	const city = snapshot.cities.find((board) => board.id === cityId);
+	if (!city) return "That city is not on this board.";
+	const lines = [`${city.label} only`, ""];
+	const dates = city.routes.filter((route) => route.status === "date");
+	const waits = city.routes.filter((route) => route.status === "waitlist");
+	if (dates.length === 0) lines.push("No published date.");
+	for (const route of dates) {
+		const tag = route.source === "second-board" ? "UNCONFIRMED" : "DATE";
+		lines.push(`${tag}  ${route.country} (${route.category}): ${route.earliestDate}`);
+	}
+	for (const route of waits) lines.push(`WAITLIST  ${route.country} (${route.category})`);
+	lines.push("", "This does not book.");
+	return lines.join("\n");
+}
 //#endregion
-export { parseCityBoard as a, diffRoutes as i, OFFICIAL_CENTRES as n, parseSecondBoard as o, clientBrief as r, routeKey as s, CITY_LABEL as t };
+export { clientBrief as a, findCitySplits as c, parseCityBoard as d, parseSecondBoard as f, tripFit as h, cityText as i, findClashes as l, routeKey as m, OFFICIAL_CENTRES as n, diffMemory as o, radarText as p, changesText as r, diffRoutes as s, CITY_LABEL as t, memoryRows as u };
