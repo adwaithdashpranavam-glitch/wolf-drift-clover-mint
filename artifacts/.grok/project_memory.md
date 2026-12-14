@@ -1,0 +1,1 @@
+- Building original Eshaare Tours Telegram bot for VFS/TLS Schengen slot alerts for UAE clients, inspired by but distinct from VisaCatcher. Ethical focus: alerts only, no guarantees, human-in-loop booking. [2026-11-17]

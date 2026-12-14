@@ -111,6 +111,7 @@ function Home() {
   const [age, setAge] = useState("just now");
   const [seenDates, setSeenDates] = useState<Set<string>>(() => new Set());
   const [notifyNote, setNotifyNote] = useState<string | null>(null);
+  const [installPrompt, setInstallPrompt] = useState<InstallPrompt | null>(null);
   const previousRef = useRef<SlotSnapshot>(initial);
 
   useEffect(() => {
@@ -125,6 +126,15 @@ function Home() {
       setTripTo(to);
     }
   }, [initial]);
+
+  useEffect(() => {
+    const onPrompt = (event: Event) => {
+      event.preventDefault();
+      setInstallPrompt(event as InstallPrompt);
+    };
+    window.addEventListener("beforeinstallprompt", onPrompt);
+    return () => window.removeEventListener("beforeinstallprompt", onPrompt);
+  }, []);
 
   const alertRef = useRef(alertOn);
   const seenRef = useRef(seenDates);
@@ -148,6 +158,12 @@ function Home() {
     // refresh reads the latest alert, watch, and seen dates through refs
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  async function installApp() {
+    if (!installPrompt) return;
+    await installPrompt.prompt();
+    setInstallPrompt(null);
+  }
 
   async function refresh(manual: boolean) {
     if (manual) setRefreshing(true);
@@ -287,7 +303,7 @@ function Home() {
 
   return (
     <div className="min-h-screen bg-bg">
-      <header className="sticky top-0 z-10 border-b border-line bg-surface px-4 py-3">
+      <header className="sticky top-0 z-10 border-b border-line bg-surface px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-3">
           <div>
             <p className="text-lg font-semibold tracking-tight text-fg">Eshaare Slots</p>
@@ -304,6 +320,20 @@ function Home() {
           </button>
         </div>
       </header>
+      {installPrompt ? (
+        <div className="border-b border-line bg-surface px-4 py-2">
+          <div className="mx-auto flex max-w-5xl items-center justify-between gap-3">
+            <p className="text-sm text-fg">Add Eshaare Slots to your home screen.</p>
+            <button
+              type="button"
+              onClick={() => void installApp()}
+              className="inline-flex min-h-11 items-center rounded-lg bg-brand px-4 text-sm font-semibold text-white"
+            >
+              Install
+            </button>
+          </div>
+        </div>
+      ) : null}
       <main className="mx-auto max-w-5xl px-4 pt-4 pb-28">
 
       {tab === "board" && (
@@ -658,7 +688,7 @@ function Home() {
       </section>
       )}
       </main>
-      <nav className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-surface px-2 py-2">
+      <nav className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-surface px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
         <div className="mx-auto grid max-w-5xl grid-cols-4 gap-1">
           <TabButton active={tab === "board"} onClick={() => setTab("board")} icon={<CalendarCheck className="size-4" />} label="Slots" />
           <TabButton active={tab === "radar"} onClick={() => setTab("radar")} icon={<Scale className="size-4" />} label="Radar" />
@@ -669,6 +699,8 @@ function Home() {
     </div>
   );
 }
+
+type InstallPrompt = Event & { prompt: () => Promise<void> };
 
 function dateKeys(snapshot: SlotSnapshot): string[] {
   return datedRoutes(snapshot).map(dateKey);
