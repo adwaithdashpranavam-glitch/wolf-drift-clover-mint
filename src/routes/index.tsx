@@ -17,6 +17,7 @@ import {
   diffRoutes,
   findCitySplits,
   findClashes,
+  radarText,
   routeKey,
   tripFit,
   OFFICIAL_CENTRES,
@@ -103,6 +104,7 @@ function Home() {
   const [alertLog, setAlertLog] = useState<AlertEntry[]>([]);
   const [changes, setChanges] = useState<BoardChange[]>([]);
   const [copied, setCopied] = useState(false);
+  const [radarCopied, setRadarCopied] = useState(false);
   const [botToken, setBotToken] = useState("");
   const [telegramNote, setTelegramNote] = useState<string | null>(null);
   const [telegramBusy, setTelegramBusy] = useState(false);
@@ -215,6 +217,13 @@ function Home() {
     await navigator.clipboard.writeText(text);
     setCopied(true);
     window.setTimeout(() => setCopied(false), 2000);
+  }
+
+  async function copyRadar() {
+    const text = radarText(snapshot, tripFrom, tripTo);
+    await navigator.clipboard.writeText(text);
+    setRadarCopied(true);
+    window.setTimeout(() => setRadarCopied(false), 2000);
   }
 
   function testAlert() {
@@ -469,6 +478,16 @@ function Home() {
         <p className="mt-2 text-sm text-muted">
           Tourism rows only. If Visa Catcher and the second board do not match, do not quote either date. Open the official calendar.
         </p>
+        <div className="mt-3 flex justify-end">
+          <button
+            type="button"
+            onClick={() => void copyRadar()}
+            className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-line px-4 text-sm font-medium text-fg"
+          >
+            <Copy className="size-4" />
+            {radarCopied ? "Copied" : "Copy radar"}
+          </button>
+        </div>
         {clashes.length === 0 ? (
           <p className="mt-3 text-sm text-muted">No disagreement on the tourism rows both boards list.</p>
         ) : (
